@@ -9,6 +9,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.stage.FileChooser;
@@ -17,10 +18,14 @@ import pl.pcz.io2.fishquizfrontend.service.FlashcardService;
 import pl.pcz.io2.fishquizfrontend.service.FlashcardValidator;
 import pl.pcz.io2.fishquizfrontend.service.ImageManager;
 import pl.pcz.io2.fishquizfrontend.util.FxTasks;
+import pl.pcz.io2.fishquizfrontend.util.RichTextFormatter;
 
 import java.io.File;
 
-/** Zakładka "Dodawanie fiszek" (flashcard-form.fxml): nowa fiszka albo edycja istniejącej. */
+/**
+ * Zakładka „Dodawanie fiszek” ({@code flashcard-form.fxml}): tworzenie nowej fiszki
+ * albo edycja istniejącej wraz z obsługą pogrubienia, pochylenia i podkreślenia tekstu.
+ */
 public class FlashcardController {
     private static final String INVALID = "invalid";
 
@@ -29,6 +34,9 @@ public class FlashcardController {
     private final FxTasks fxTasks;
 
     @FXML private Label titleLabel;
+    @FXML private Button boldButton;
+    @FXML private Button italicButton;
+    @FXML private Button underlineButton;
     @FXML private TextField frontField;
     @FXML private TextArea backArea;
     @FXML private Button chooseImageButton;
@@ -46,9 +54,11 @@ public class FlashcardController {
     private File pendingImage;
     private boolean imageRemoved;
     private Runnable onEditFinished;
+    private TextInputControl activeTextControl;
 
     /**
      * Kontroler tworzony przez fabrykę z {@link pl.pcz.io2.fishquizfrontend.AppContext}.
+     *
      * @param flashcardService zapis fiszek
      * @param imageManager podgląd obrazów
      * @param fxTasks praca w tle
@@ -67,9 +77,24 @@ public class FlashcardController {
         saveButton.disableProperty().bind(busy);
         chooseImageButton.disableProperty().bind(busy);
         removeImageButton.disableProperty().bind(busy.or(imagePreview.imageProperty().isNull()));
+        boldButton.disableProperty().bind(busy);
+        italicButton.disableProperty().bind(busy);
+        underlineButton.disableProperty().bind(busy);
         noImageLabel.visibleProperty().bind(imagePreview.imageProperty().isNull());
         noImageLabel.managedProperty().bind(noImageLabel.visibleProperty());
         imagePreview.managedProperty().bind(imagePreview.imageProperty().isNotNull());
+
+        activeTextControl = backArea;
+        frontField.focusedProperty().addListener((obs, old, focused) -> {
+            if (focused) {
+                activeTextControl = frontField;
+            }
+        });
+        backArea.focusedProperty().addListener((obs, old, focused) -> {
+            if (focused) {
+                activeTextControl = backArea;
+            }
+        });
 
         // Podświetlenie błędu znika, gdy użytkownik zacznie pisać
         frontField.textProperty().addListener((obs, old, text) -> markInvalid(frontField, false));
@@ -77,7 +102,8 @@ public class FlashcardController {
     }
 
     /**
-     * Wołane po zapisaniu edycji albo anulowaniu (HomeController wraca wtedy do listy).
+     * Ustawia akcję wywoływaną po zapisaniu edycji albo anulowaniu (powrót do listy).
+     *
      * @param onEditFinished akcja do wywołania (może być {@code null})
      */
     public void setOnEditFinished(Runnable onEditFinished) {
@@ -85,8 +111,9 @@ public class FlashcardController {
     }
 
     /**
-     * Wypełnia formularz fiszką z listy; zapis zaktualizuje ją zamiast tworzyć nową.
-     * @param dto edytowana fiszka (z listy)
+     * Wypełnia formularz danymi fiszki wybranej z listy do edycji.
+     *
+     * @param dto edytowana fiszka
      */
     public void loadForEdit(FlashcardDTO dto) {
         clearForm();
@@ -94,8 +121,25 @@ public class FlashcardController {
         editing.set(true);
         frontField.setText(dto.getFrontText());
         backArea.setText(dto.getBackText());
-        // Brak pliku → null, czyli "Brak obrazka"
         imagePreview.setImage(imageManager.loadImage(dto.getImagePath()));
+    }
+
+    /** Otacza zaznaczony fragment aktywnego pola znacznikami pogrubienia {@code <b>...</b>}. */
+    @FXML
+    private void onBold() {
+        RichTextFormatter.wrapSelection(activeTextControl, "b");
+    }
+
+    /** Otacza zaznaczony fragment aktywnego pola znacznikami pochylenia {@code <i>...</i>}. */
+    @FXML
+    private void onItalic() {
+        RichTextFormatter.wrapSelection(activeTextControl, "i");
+    }
+
+    /** Otacza zaznaczony fragment aktywnego pola znacznikami podkreślenia {@code <u>...</u>}. */
+    @FXML
+    private void onUnderline() {
+        RichTextFormatter.wrapSelection(activeTextControl, "u");
     }
 
     /** Wybór obrazka z dysku; plik jest kopiowany dopiero przy zapisie fiszki. */
@@ -150,7 +194,7 @@ public class FlashcardController {
                 () -> flashcardService.save(dto, image, removeImage),
                 saved -> {
                     clearForm();
-                    showStatus("Zapisano fiszkę „" + saved.getFrontText() + "”.", false);
+                    showStatus("Zapisano fiszkę „" + RichTextFormatter.toPlainText(saved.getFrontText()) + "”.", false);
                     if (wasEditing && onEditFinished != null) {
                         onEditFinished.run();
                     }

@@ -2,7 +2,7 @@ package pl.pcz.io2.fishquizfrontend.dao;
 
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -11,12 +11,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-// Atrapa FlashcardDAO w pamięci dla testów serwisów. Jak prawdziwa baza oddaje kopie,
-// więc zmiana zwróconego obiektu nie zmienia "zapisanych" danych bez update().
+// Atrapa FlashcardDAO w pamięci dla testów serwisów.
 public class InMemoryFlashcardDAO implements FlashcardDAO {
     private final Map<Integer, Flashcard> rows = new LinkedHashMap<>();
     private int nextId = 1;
-    // true → create/update/delete rzucają DataAccessException (symulacja błędu bazy)
     public boolean failWrites;
     public int updateCount;
 
@@ -59,9 +57,9 @@ public class InMemoryFlashcardDAO implements FlashcardDAO {
     }
 
     @Override
-    public List<Flashcard> getDueFlashcards(LocalDate today) {
+    public List<Flashcard> getDueFlashcards(LocalDateTime now) {
         return rows.values().stream()
-                .filter(card -> card.getNextReviewDate() != null && !card.getNextReviewDate().isAfter(today))
+                .filter(card -> card.getNextReviewDate() != null && !card.getNextReviewDate().isAfter(now))
                 .sorted(Comparator.comparing(Flashcard::getNextReviewDate).thenComparing(Flashcard::getId))
                 .map(InMemoryFlashcardDAO::copy)
                 .collect(Collectors.toCollection(ArrayList::new));

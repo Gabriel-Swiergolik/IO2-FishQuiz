@@ -1,13 +1,20 @@
 package pl.pcz.io2.fishquizfrontend;
+
+import javafx.application.Application;
+
 /**
- * Punkt wejścia aplikacji (klasa główna dla {@code ./mvnw javafx:run}); przekazuje sterowanie do {@link FishQuizApp}.
+ * Punkt wejścia aplikacji (klasa główna dla {@code ./mvnw javafx:run}, uruchomień w IDE
+ * oraz wynikowego pliku JAR).
+ *
  */
 public class AppLauncher {
+
     /**
-     * Uruchamia aplikację JavaFX.
-     * @param args argumenty wiersza poleceń
+     * Uruchamia środowisko uruchomieniowe JavaFX z główną klasą {@link FishQuizApp}.
+     *
+     * @param args argumenty wiersza poleceń przekazywane do aplikacji JavaFX
      */
     public static void main(String[] args) {
-        FishQuizApp.main(args);
+        Application.launch(FishQuizApp.class, args);
     }
 }

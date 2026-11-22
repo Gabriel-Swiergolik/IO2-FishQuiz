@@ -14,11 +14,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,10 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static java.nio.charset.StandardCharsets.UTF_8;
 
 class FlashcardServiceTest extends DbTestSupport {
-    private static final LocalDate REVIEW = LocalDate.of(2026, 5, 1);
+    private static final LocalDateTime REVIEW = LocalDateTime.of(2026, 5, 1, 9, 0);
 
     private Path imagesDir;
     private ImageManager imageManager;
@@ -71,7 +71,6 @@ class FlashcardServiceTest extends DbTestSupport {
 
         assertTrue(saved.getId() > 0);
         Flashcard stored = dao.read(saved.getId()).orElseThrow();
-        // Spacje na brzegach są obcinane
         assertEquals("kot", stored.getFrontText());
         assertEquals("cat", stored.getBackText());
         assertTrue(Files.isRegularFile(imagesDir.resolve(stored.getImagePath())));
@@ -153,7 +152,6 @@ class FlashcardServiceTest extends DbTestSupport {
     @Test
     void imageSharedWithAnotherCardIsNotDeleted() throws IOException {
         Flashcard first = service.save(form(0, "kot", "cat"), sourceImage("kot.png"), false);
-        // Np. po eksporcie i imporcie CSV druga fiszka wskazuje ten sam plik
         Flashcard second = new Flashcard(0, "kot (kopia)", "cat", first.getImagePath());
         dao.create(second);
 

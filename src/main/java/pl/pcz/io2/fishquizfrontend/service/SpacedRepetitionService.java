@@ -4,66 +4,189 @@ import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 /**
- * Algorytm SM-2: na podstawie oceny odpowiedzi (0–5) ustala kolejną datę powtórki.
- * Tylko logika; zapis zmienionej fiszki do bazy należy do wywołującego.
+ * Algorytm powtórek interwałowych wzorowany na podstawowym harmonogramie systemu Anki
+ * (faza nauki w minutach przechodząca w zmodyfikowany SM-2 z odstępami w dniach).
+ *
+ * <p>Obsługuje cztery oceny z {@link AnswerQuality}:
+ * <ul>
+ *   <li>{@link AnswerQuality#AGAIN} – zeruje postęp ({@code repetitions = 0}, {@code interval = 0}),
+ *       obniża współczynnik łatwości o 0.20 i planuje powtórkę za {@value #AGAIN_DELAY_MINUTES} minut;</li>
+ *   <li>{@link AnswerQuality#HARD} – obniża współczynnik łatwości o 0.15; w fazie nauki
+ *       ({@code interval == 0}) skaluje powtórkę według kroków
+ *       {@value #HARD_STEP_1_MINUTES} min → {@value #HARD_STEP_2_MINUTES} min →
+ *       {@value #HARD_STEP_3_MINUTES} min → 1 dzień, a dla fiszki utrwalonej
+ *       ({@code interval >= 1}) mnoży poprzedni odstęp przez 1.2;</li>
+ *   <li>{@link AnswerQuality#GOOD} – zachowuje współczynnik łatwości; pierwsze użycie na nowej fiszce
+ *       ustawia powtórkę za {@value #GOOD_INITIAL_DELAY_MINUTES} minut ({@code repetitions = 1},
+ *       {@code interval = 0}), kolejne zatwierdza kartę na 1 dzień ({@code interval = 1}),
+ *       następne na 6 dni, a dalsze wyznaczają {@code round(interval * EF)};</li>
+ *   <li>{@link AnswerQuality#EASY} – podnosi współczynnik łatwości o 0.15; dla fiszki w fazie nauki
+ *       od razu zatwierdza ją z odstępem 4 dni, a dla utrwalonych stosuje mnożnik {@code EF * 1.3}.</li>
+ * </ul>
+ * Serwis modyfikuje przekazaną encję w pamięci; zapis do bazy należy do wywołującego.
  */
 public class SpacedRepetitionService {
-    private static final double MIN_EASINESS_FACTOR = 1.3;
+    /** Minimalna dopuszczalna wartość współczynnika łatwości (EF). */
+    public static final double MIN_EASINESS_FACTOR = 1.3;
+    /** Opóźnienie ponownej powtórki w minutach po wybraniu opcji „Nie pamiętam”. */
+    public static final int AGAIN_DELAY_MINUTES = 5;
+    /** Pierwszy krok nauki w minutach dla opcji „Trudno”. */
+    public static final int HARD_STEP_1_MINUTES = 10;
+    /** Drugi krok nauki w minutach dla opcji „Trudno”. */
+    public static final int HARD_STEP_2_MINUTES = 15;
+    /** Trzeci krok nauki w minutach dla opcji „Trudno”. */
+    public static final int HARD_STEP_3_MINUTES = 20;
+    /** Opóźnienie kroku nauki w minutach po pierwszym wybraniu opcji „Dobrze”. */
+    public static final int GOOD_INITIAL_DELAY_MINUTES = 10;
+
+    private static final double HARD_MULTIPLIER = 1.2;
+    private static final double EASY_BONUS = 1.3;
+    private static final int EASY_INITIAL_INTERVAL_DAYS = 4;
 
     private final Clock clock;
 
-    /** Serwis z zegarem systemowym. */
+    /** Tworzy serwis korzystający z zegara systemowego. */
     public SpacedRepetitionService() {
         this(Clock.systemDefaultZone());
     }
 
     /**
-     * Serwis z podanym zegarem (do wstrzyknięcia w testach).
-     * @param clock zegar wyznaczający "dziś"
+     * Tworzy serwis z podanym zegarem (używane głównie w testach jednostkowych).
+     *
+     * @param clock zegar wyznaczający bieżącą datę i godzinę
      */
     public SpacedRepetitionService(Clock clock) {
         this.clock = clock;
     }
 
     /**
-     * Przelicza stan SM-2 po ocenie. Ocena poniżej 3 zaczyna naukę od nowa (odstęp 1 dzień);
-     * w przeciwnym razie odstęp wynosi 1, potem 6 dni, potem poprzedni odstęp razy EF.
-     * EF zmienia się przy każdej ocenie, ale nie spada poniżej 1.3. Zapis do bazy należy do wywołującego.
-     * @param flashcard fiszka, zmieniana w miejscu
-     * @param quality ocena odpowiedzi
-     * @return ta sama fiszka (po zmianie)
+     * Przelicza stan powtórek fiszki na podstawie oceny użytkownika według schematu Anki.
+     *
+     * <p>Fiszki będące w fazie nauki zachowują {@code interval == 0} i otrzymują termin
+     * kolejnej powtórki wyrażony w minutach (kolejne kroki zliczane są w polu {@code repetitions}).
+     * Po ukończeniu fazy nauki (lub wyborze {@link AnswerQuality#EASY}) fiszka przechodzi
+     * do powtórek wielodniowych ({@code interval >= 1}).
+     *
+     * @param flashcard fiszka modyfikowana w miejscu
+     * @param quality wybrana ocena odpowiedzi (4-stopniowa skala Anki)
+     * @return ta sama instancja fiszki z zaktualizowanymi polami algorytmu
      */
     public Flashcard calculateNextReview(Flashcard flashcard, AnswerQuality quality) {
-        int q = quality.getValue();
+        LocalDateTime now = LocalDateTime.now(clock);
         double easiness = flashcard.getEasinessFactor();
+        int repetitions = flashcard.getRepetitions();
+        int currentInterval = flashcard.getInterval();
 
-        if (q < 3) {
-            // Błędna odpowiedź: nauka od początku
-            flashcard.setRepetitions(0);
-            flashcard.setInterval(1);
-        } else {
-            int repetitions = flashcard.getRepetitions();
-            int interval;
-            if (repetitions == 0) {
-                interval = 1;
-            } else if (repetitions == 1) {
-                interval = 6;
-            } else {
-                // Odstęp liczony ze starym EF, jak w standardowym SM-2
-                interval = (int) Math.round(flashcard.getInterval() * easiness);
+        switch (quality) {
+            case AGAIN -> {
+                flashcard.setRepetitions(0);
+                flashcard.setInterval(0);
+                flashcard.setEasinessFactor(Math.max(MIN_EASINESS_FACTOR, easiness - 0.20));
+                flashcard.setNextReviewDate(now.plusMinutes(AGAIN_DELAY_MINUTES));
             }
-            flashcard.setInterval(interval);
-            flashcard.setRepetitions(repetitions + 1);
+            case HARD -> {
+                flashcard.setEasinessFactor(Math.max(MIN_EASINESS_FACTOR, easiness - 0.15));
+                if (currentInterval == 0) {
+                    // Wolniejsze skalowanie w fazie nauki: 10 min -> 15 min -> 20 min -> 1 dzień
+                    if (repetitions == 0) {
+                        flashcard.setRepetitions(1);
+                        flashcard.setInterval(0);
+                        flashcard.setNextReviewDate(now.plusMinutes(HARD_STEP_1_MINUTES));
+                    } else if (repetitions == 1) {
+                        flashcard.setRepetitions(2);
+                        flashcard.setInterval(0);
+                        flashcard.setNextReviewDate(now.plusMinutes(HARD_STEP_2_MINUTES));
+                    } else if (repetitions == 2) {
+                        flashcard.setRepetitions(3);
+                        flashcard.setInterval(0);
+                        flashcard.setNextReviewDate(now.plusMinutes(HARD_STEP_3_MINUTES));
+                    } else {
+                        flashcard.setRepetitions(repetitions + 1);
+                        flashcard.setInterval(1);
+                        flashcard.setNextReviewDate(now.plusDays(1));
+                    }
+                } else {
+                    int nextInterval = Math.max(currentInterval + 1,
+                            (int) Math.round(currentInterval * HARD_MULTIPLIER));
+                    flashcard.setRepetitions(repetitions + 1);
+                    flashcard.setInterval(nextInterval);
+                    flashcard.setNextReviewDate(now.plusDays(nextInterval));
+                }
+            }
+            case GOOD -> {
+                if (currentInterval == 0) {
+                    if (repetitions == 0) {
+                        // Pierwsze „Dobrze” w fazie nauki: powtórka za 10 minut
+                        flashcard.setRepetitions(1);
+                        flashcard.setInterval(0);
+                        flashcard.setNextReviewDate(now.plusMinutes(GOOD_INITIAL_DELAY_MINUTES));
+                    } else {
+                        // Kolejne „Dobrze” po zaliczeniu kroku nauki: przejście na interwał 1 dnia
+                        flashcard.setRepetitions(repetitions + 1);
+                        flashcard.setInterval(1);
+                        flashcard.setNextReviewDate(now.plusDays(1));
+                    }
+                } else if (currentInterval == 1) {
+                    flashcard.setRepetitions(repetitions + 1);
+                    flashcard.setInterval(6);
+                    flashcard.setNextReviewDate(now.plusDays(6));
+                } else {
+                    int nextInterval = Math.max(currentInterval + 1, (int) Math.round(currentInterval * easiness));
+                    flashcard.setRepetitions(repetitions + 1);
+                    flashcard.setInterval(nextInterval);
+                    flashcard.setNextReviewDate(now.plusDays(nextInterval));
+                }
+            }
+            case EASY -> {
+                int nextInterval;
+                int nextRepetitions;
+                if (currentInterval == 0) {
+                    // Natychmiastowe ukończenie fazy nauki z bonusem początkowym 4 dni
+                    nextInterval = EASY_INITIAL_INTERVAL_DAYS;
+                    nextRepetitions = Math.max(2, repetitions + 1);
+                } else if (currentInterval == 1) {
+                    nextInterval = Math.max(6, (int) Math.round(6 * EASY_BONUS));
+                    nextRepetitions = repetitions + 1;
+                } else {
+                    nextInterval = Math.max(currentInterval + 1,
+                            (int) Math.round(currentInterval * easiness * EASY_BONUS));
+                    nextRepetitions = repetitions + 1;
+                }
+                flashcard.setRepetitions(nextRepetitions);
+                flashcard.setInterval(nextInterval);
+                flashcard.setEasinessFactor(easiness + 0.15);
+                flashcard.setNextReviewDate(now.plusDays(nextInterval));
+            }
         }
-
-        // EF zmienia się przy każdej ocenie, ale nie spada poniżej 1.3
-        double newEasiness = easiness + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
-        flashcard.setEasinessFactor(Math.max(MIN_EASINESS_FACTOR, newEasiness));
-
-        flashcard.setNextReviewDate(LocalDate.now(clock).plusDays(flashcard.getInterval()));
         return flashcard;
+    }
+
+    /**
+     * Wylicza czytelny opis czasu kolejnej powtórki dla podanej oceny bez modyfikowania fiszki
+     * (do wyświetlenia na przyciskach oceny w widoku quizu).
+     *
+     * @param flashcard oceniana fiszka
+     * @param quality symulowana ocena odpowiedzi
+     * @return krótki opis odstępu, np. {@code "5 min"}, {@code "10 min"}, {@code "15 min"}, {@code "1 dzień"}
+     */
+    public String previewInterval(Flashcard flashcard, AnswerQuality quality) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Flashcard copy = new Flashcard(flashcard.getId(), flashcard.getFrontText(),
+                flashcard.getBackText(), flashcard.getImagePath());
+        copy.setRepetitions(flashcard.getRepetitions());
+        copy.setInterval(flashcard.getInterval());
+        copy.setEasinessFactor(flashcard.getEasinessFactor());
+        calculateNextReview(copy, quality);
+
+        int days = copy.getInterval();
+        if (days == 0) {
+            long minutes = ChronoUnit.MINUTES.between(now, copy.getNextReviewDate());
+            return minutes + " min";
+        }
+        return days == 1 ? "1 dzień" : days + " dni";
     }
 }

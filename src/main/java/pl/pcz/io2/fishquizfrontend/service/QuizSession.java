@@ -6,7 +6,7 @@ import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -14,9 +14,13 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Stan jednej sesji powtórki: kolejka fiszek do powtórki, bieżąca pozycja i oceny.
- * Kolejka to wszystkie fiszki do powtórki albo fiszki jednego zestawu (Quiz).
- * Bez JavaFX; QuizController woła start() i grade() przez FxTasks (baza).
+ * Stan jednej sesji powtórki: kolejka fiszek do powtórki, bieżąca pozycja i statystyki ocen.
+ *
+ * <p>Fiszki pozostające w wewnątrzsesyjnej fazie nauki ({@code interval == 0}, tj. po ocenie
+ * {@link AnswerQuality#AGAIN} na 5 minut, kolejnych krokach {@link AnswerQuality#HARD}
+ * w fazie nauki na 10/15/20 minut oraz pierwszym {@link AnswerQuality#GOOD} na 10 minut)
+ * otrzymują termin powtórki w minutach i wracają na koniec kolejki bieżącej sesji,
+ * aż przejdą do interwałów wielodniowych.
  */
 public class QuizSession {
     private final FlashcardDAO flashcardDAO;
@@ -30,10 +34,11 @@ public class QuizSession {
     private int index;
 
     /**
-     * Sesja z zegarem systemowym.
+     * Tworzy sesję powtórki z zegarem systemowym.
+     *
      * @param flashcardDAO dostęp do fiszek
      * @param quizDAO dostęp do zestawów
-     * @param spacedRepetitionService algorytm SM-2
+     * @param spacedRepetitionService algorytm powtórek interwałowych
      * @param actionLogger log akcji użytkownika
      */
     public QuizSession(FlashcardDAO flashcardDAO, QuizDAO quizDAO, SpacedRepetitionService spacedRepetitionService,
@@ -42,12 +47,13 @@ public class QuizSession {
     }
 
     /**
-     * Zegar do wstrzyknięcia w testach (ten sam powinien dostać SpacedRepetitionService).
+     * Tworzy sesję powtórki z wstrzykniętym zegarem (do testów jednostkowych).
+     *
      * @param flashcardDAO dostęp do fiszek
      * @param quizDAO dostęp do zestawów
-     * @param spacedRepetitionService algorytm SM-2
+     * @param spacedRepetitionService algorytm powtórek interwałowych
      * @param actionLogger log akcji użytkownika
-     * @param clock zegar wyznaczający "dziś"
+     * @param clock zegar wyznaczający bieżącą chwilę
      */
     public QuizSession(FlashcardDAO flashcardDAO, QuizDAO quizDAO, SpacedRepetitionService spacedRepetitionService,
                        ActionLogger actionLogger, Clock clock) {
@@ -59,28 +65,30 @@ public class QuizSession {
     }
 
     /**
-     * Rozpoczyna nową sesję z fiszkami do powtórki na dziś.
-     * @return liczba fiszek w kolejce
-     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy operacja na bazie się nie uda
+     * Rozpoczyna nową sesję ze wszystkimi fiszkami kwalifikującymi się do powtórki.
+     *
+     * @return liczba fiszek w kolejce startowej
+     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy odczyt z bazy się nie uda
      */
     public int start() {
-        return begin(flashcardDAO.getDueFlashcards(LocalDate.now(clock)));
+        return begin(flashcardDAO.getDueFlashcards(LocalDateTime.now(clock)));
     }
 
     /**
-     * Nowa sesja z fiszkami zestawu w jego kolejności.
-     * @param quizId id zestawu
-     * @param dueOnly {@code true}: tylko fiszki do powtórki na dziś; {@code false}: wszystkie
-     * (ocena i tak przesuwa ich termin wg SM-2)
-     * @return liczba fiszek w kolejce
-     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy operacja na bazie się nie uda
+     * Rozpoczyna nową sesję dla wybranego zestawu fiszek w jego kolejności.
+     *
+     * @param quizId identyfikator zestawu
+     * @param dueOnly {@code true}: tylko fiszki, których termin powtórki już nadszedł;
+     *                {@code false}: wszystkie fiszki w zestawie
+     * @return liczba fiszek w kolejce startowej
+     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy odczyt z bazy się nie uda
      */
     public int start(int quizId, boolean dueOnly) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDateTime now = LocalDateTime.now(clock);
         List<Flashcard> cards = quizDAO.getFlashcardsForQuiz(quizId);
         if (dueOnly) {
             cards = cards.stream()
-                    .filter(card -> card.getNextReviewDate() != null && !card.getNextReviewDate().isAfter(today))
+                    .filter(card -> card.getNextReviewDate() != null && !card.getNextReviewDate().isAfter(now))
                     .toList();
         }
         return begin(cards);
@@ -95,16 +103,18 @@ public class QuizSession {
     }
 
     /**
-     * Sprawdza, czy sesja się skończyła.
-     * @return {@code true}, gdy wszystkie fiszki z kolejki zostały ocenione lub kolejka jest pusta
+     * Sprawdza, czy wszystkie fiszki w sesji zostały zatwierdzone na kolejne dni.
+     *
+     * @return {@code true}, gdy kolejka jest wyczerpana
      */
     public boolean isFinished() {
         return index >= queue.size();
     }
 
     /**
-     * Fiszka, którą teraz pokazujemy.
-     * @return bieżąca fiszka do pokazania
+     * Zwraca aktualnie wyświetlaną fiszkę.
+     *
+     * @return bieżąca fiszka z kolejki
      * @throws IllegalStateException gdy sesja jest zakończona
      */
     public Flashcard current() {
@@ -115,64 +125,86 @@ public class QuizSession {
     }
 
     /**
-     * Pozycja bieżącej fiszki w kolejce (do licznika „Fiszka 3 z 10”).
-     * @return numer bieżącej fiszki liczony od 1
+     * Zwraca podgląd czasu kolejnej powtórki bieżącej fiszki dla wskazanej oceny.
+     *
+     * @param quality ocena odpowiedzi
+     * @return krótki opis odstępu (np. {@code "5 min"}, {@code "10 min"}, {@code "15 min"}, {@code "4 dni"})
+     * @throws IllegalStateException gdy sesja jest zakończona
+     */
+    public String previewInterval(AnswerQuality quality) {
+        return spacedRepetitionService.previewInterval(current(), quality);
+    }
+
+    /**
+     * Zwraca pozycję bieżącej fiszki w kolejce (liczoną od 1).
+     *
+     * @return numer bieżącej fiszki w kolejce
      */
     public int position() {
         return index + 1;
     }
 
     /**
-     * Długość kolejki tej sesji.
-     * @return liczba fiszek w kolejce
+     * Zwraca aktualną długość kolejki (uwzględniającą fiszki pozostające w fazie nauki).
+     *
+     * @return liczba elementów w kolejce sesji
      */
     public int size() {
         return queue.size();
     }
 
     /**
-     * Ocena bieżącej fiszki: SM-2 → zapis → następna fiszka. Przy błędzie zapisu zostajemy na tej samej fiszce.
-     * Fiszka usunięta w trakcie sesji jest pomijana bez oceny.
-     * @param quality ocena odpowiedzi
+     * Ocenia bieżącą fiszkę, przelicza kolejny termin powtórki i zapisuje zmiany w bazie.
+     *
+     * <p>Jeśli po ocenie fiszka pozostaje w wewnątrzsesyjnej fazie nauki ({@code interval == 0}),
+     * zostaje ponownie dodana na koniec kolejki bieżącej sesji.
+     *
+     * @param quality ocena odpowiedzi wybrana przez użytkownika
      * @throws IllegalStateException gdy sesja jest zakończona
-     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy operacja na bazie się nie uda
+     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy zapis do bazy się nie uda
      */
     public void grade(AnswerQuality quality) {
         Flashcard shown = current();
-        // Świeży odczyt, żeby nie nadpisać zmian z formularza zrobionych w trakcie sesji
         Optional<Flashcard> stored = flashcardDAO.read(shown.getId());
         if (stored.isPresent()) {
             Flashcard card = stored.get();
             spacedRepetitionService.calculateNextReview(card, quality);
             flashcardDAO.update(card);
             actionLogger.logAction("REVIEW", "#" + card.getId() + " " + card.getFrontText()
-                    + ": ocena " + quality.getValue() + ", następna powtórka " + card.getNextReviewDate());
+                    + ": ocena " + quality.getLabel() + ", następna powtórka " + card.getNextReviewDate());
             counts.merge(quality, 1, Integer::sum);
+
+            // Fiszki w fazie nauki (interwał w minutach, interval == 0) wracają na koniec kolejki sesji
+            if (card.getInterval() == 0) {
+                queue.add(card);
+            }
         }
-        // Fiszkę usuniętą w trakcie sesji po prostu pomijamy
         index++;
     }
 
     /**
-     * Liczba ocen w tej sesji (bez fiszek pominiętych, bo usuniętych).
-     * @return liczba ocenionych fiszek w tej sesji
+     * Zwraca łączną liczbę udzielonych ocen w bieżącej sesji.
+     *
+     * @return liczba wszystkich ocen w sesji
      */
     public int reviewedCount() {
         return counts.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /**
-     * Liczba odpowiedzi z daną oceną (do podsumowania).
-     * @param quality ocena
-     * @return ile razy w tej sesji wybrano tę ocenę
+     * Zwraca liczbę odpowiedzi z wybraną oceną w bieżącej sesji.
+     *
+     * @param quality ocena odpowiedzi
+     * @return liczba wystąpień danej oceny
      */
     public int countFor(AnswerQuality quality) {
         return counts.getOrDefault(quality, 0);
     }
 
     /**
-     * Odsetek poprawnych odpowiedzi w tej sesji.
-     * @return odsetek odpowiedzi z oceną >= 3 (zaokrąglony); 0, gdy nic nie oceniono
+     * Zwraca zaokrąglony odsetek odpowiedzi zaliczających ({@link AnswerQuality#isPassing()}).
+     *
+     * @return procent poprawnych odpowiedzi (0–100); {@code 0}, gdy brak ocen
      */
     public int percentCorrect() {
         int reviewed = reviewedCount();
@@ -180,7 +212,7 @@ public class QuizSession {
             return 0;
         }
         int correct = counts.entrySet().stream()
-                .filter(entry -> entry.getKey().getValue() >= 3)
+                .filter(entry -> entry.getKey().isPassing())
                 .mapToInt(Map.Entry::getValue)
                 .sum();
         return (int) Math.round(100.0 * correct / reviewed);

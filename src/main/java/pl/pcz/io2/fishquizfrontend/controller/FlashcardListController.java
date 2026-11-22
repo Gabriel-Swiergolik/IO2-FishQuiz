@@ -26,17 +26,18 @@ import pl.pcz.io2.fishquizfrontend.dto.FlashcardDTO;
 import pl.pcz.io2.fishquizfrontend.service.CsvImportExportService;
 import pl.pcz.io2.fishquizfrontend.service.FlashcardService;
 import pl.pcz.io2.fishquizfrontend.util.FxTasks;
+import pl.pcz.io2.fishquizfrontend.util.RichTextFormatter;
 
 import java.io.File;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/** Zakładka "Przeglądanie" (flashcard-list.fxml). */
+/** Zakładka „Przeglądanie” ({@code flashcard-list.fxml}). */
 public class FlashcardListController {
     private static final int BACK_PREVIEW_LENGTH = 60;
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final FlashcardService flashcardService;
     private final FxTasks fxTasks;
@@ -50,7 +51,7 @@ public class FlashcardListController {
     @FXML private TableColumn<FlashcardDTO, String> frontColumn;
     @FXML private TableColumn<FlashcardDTO, String> backColumn;
     @FXML private TableColumn<FlashcardDTO, String> imageColumn;
-    @FXML private TableColumn<FlashcardDTO, LocalDate> reviewColumn;
+    @FXML private TableColumn<FlashcardDTO, LocalDateTime> reviewColumn;
     @FXML private Label placeholderLabel;
     @FXML private Label countLabel;
     @FXML private Label statusLabel;
@@ -61,6 +62,7 @@ public class FlashcardListController {
 
     /**
      * Kontroler tworzony przez fabrykę z {@link pl.pcz.io2.fishquizfrontend.AppContext}.
+     *
      * @param flashcardService odczyt, usuwanie, import i eksport fiszek
      * @param fxTasks praca w tle
      */
@@ -71,7 +73,9 @@ public class FlashcardListController {
 
     @FXML
     private void initialize() {
-        frontColumn.setCellValueFactory(cell -> cell.getValue().frontTextProperty());
+        frontColumn.setCellValueFactory(cell -> Bindings.createStringBinding(
+                () -> RichTextFormatter.toPlainText(cell.getValue().getFrontText()),
+                cell.getValue().frontTextProperty()));
         backColumn.setCellValueFactory(cell -> Bindings.createStringBinding(
                 () -> preview(cell.getValue().getBackText()), cell.getValue().backTextProperty()));
         imageColumn.setCellValueFactory(cell -> Bindings.createStringBinding(
@@ -79,9 +83,9 @@ public class FlashcardListController {
         reviewColumn.setCellValueFactory(cell -> cell.getValue().nextReviewDateProperty());
         reviewColumn.setCellFactory(column -> new TableCell<>() {
             @Override
-            protected void updateItem(LocalDate date, boolean empty) {
-                super.updateItem(date, empty);
-                setText(empty ? null : date == null ? "—" : DATE_FORMAT.format(date));
+            protected void updateItem(LocalDateTime dateTime, boolean empty) {
+                super.updateItem(dateTime, empty);
+                setText(empty ? null : dateTime == null ? "—" : DATE_TIME_FORMAT.format(dateTime));
             }
         });
 
@@ -121,6 +125,7 @@ public class FlashcardListController {
 
     /**
      * Wołane przez HomeController, gdy użytkownik chce edytować fiszkę w formularzu.
+     *
      * @param onEditRequested odbiorca wybranej fiszki (może być {@code null})
      */
     public void setOnEditRequested(Consumer<FlashcardDTO> onEditRequested) {
@@ -147,9 +152,10 @@ public class FlashcardListController {
         if (selected == null) {
             return;
         }
+        String plainFront = RichTextFormatter.toPlainText(selected.getFrontText());
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.setTitle("Usuwanie fiszki");
-        confirm.setHeaderText("Usunąć fiszkę „" + selected.getFrontText() + "”?");
+        confirm.setHeaderText("Usunąć fiszkę „" + plainFront + "”?");
         confirm.setContentText("Tej operacji nie można cofnąć.");
         if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
             return;
@@ -160,7 +166,7 @@ public class FlashcardListController {
             return flashcardService.findAll();
         }, list -> {
             cards.setAll(list);
-            statusLabel.setText("Usunięto fiszkę „" + selected.getFrontText() + "”.");
+            statusLabel.setText("Usunięto fiszkę „" + plainFront + "”.");
         });
     }
 
@@ -230,20 +236,22 @@ public class FlashcardListController {
             return true;
         }
         String q = query.strip().toLowerCase(Locale.ROOT);
-        return contains(card.getFrontText(), q) || contains(card.getBackText(), q);
+        return contains(RichTextFormatter.toPlainText(card.getFrontText()), q)
+                || contains(RichTextFormatter.toPlainText(card.getBackText()), q);
     }
 
     private static boolean contains(String text, String lowerQuery) {
         return text != null && text.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 
-    /** Pierwsza linia rewersu, skrócona do szerokości kolumny. */
+    /** Pierwsza linia rewersu bez znaczników formatowania, skrócona do szerokości kolumny. */
     private static String preview(String text) {
         if (text == null) {
             return "";
         }
-        String firstLine = text.lines().findFirst().orElse("");
-        boolean truncated = firstLine.length() > BACK_PREVIEW_LENGTH || !firstLine.equals(text);
+        String plain = RichTextFormatter.toPlainText(text);
+        String firstLine = plain.lines().findFirst().orElse("");
+        boolean truncated = firstLine.length() > BACK_PREVIEW_LENGTH || !firstLine.equals(plain);
         if (firstLine.length() > BACK_PREVIEW_LENGTH) {
             firstLine = firstLine.substring(0, BACK_PREVIEW_LENGTH);
         }

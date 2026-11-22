@@ -19,10 +19,25 @@
     -fx-font-weight: bold;
 }
 
+/* Przyciski paska formatowania w formularzu fiszek */
+.format-bold {
+    -fx-font-weight: bold;
+    -fx-min-width: 32px;
+}
+
+.format-italic {
+    -fx-font-style: italic;
+    -fx-min-width: 32px;
+}
+
+.format-underline {
+    -fx-underline: true;
+    -fx-min-width: 32px;
+}
+
 /* Quiz: awers i rewers większą czcionką */
 .quiz-front {
     -fx-font-size: 22px;
-    -fx-font-weight: bold;
 }
 
 .quiz-back {

@@ -4,13 +4,13 @@ import org.junit.jupiter.api.Test;
 import pl.pcz.io2.fishquizfrontend.dto.FlashcardDTO;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class FlashcardMapperTest {
-    private static final LocalDate REVIEW = LocalDate.of(2026, 4, 1);
+    private static final LocalDateTime REVIEW = LocalDateTime.of(2026, 4, 1, 10, 0);
 
     private Flashcard learnedCard() {
         Flashcard card = new Flashcard(7, "kot", "cat", "abc.png");
@@ -29,9 +29,7 @@ class FlashcardMapperTest {
         assertEquals("kot", dto.getFrontText());
         assertEquals("cat", dto.getBackText());
         assertEquals("abc.png", dto.getImagePath());
-        // Data powtórki tylko do wyświetlenia na liście
         assertEquals(REVIEW, dto.getNextReviewDate());
-        // Obraz wczytuje widok, nie mapper
         assertNull(dto.getImage());
     }
 
@@ -57,7 +55,7 @@ class FlashcardMapperTest {
     }
 
     @Test
-    void toModelOfNewCardHasDefaultSm2State() {
+    void toModelOfNewCardHasDefaultState() {
         FlashcardDTO dto = new FlashcardDTO();
         dto.setFrontText("mysz");
         dto.setBackText("mouse");
@@ -71,15 +69,13 @@ class FlashcardMapperTest {
     }
 
     @Test
-    void editKeepsSm2State() {
+    void editKeepsReviewState() {
         Flashcard card = learnedCard();
         FlashcardDTO dto = FlashcardMapper.toDto(card);
         dto.setFrontText("kotek");
         dto.setBackText("kitten");
         dto.setImagePath("def.jpg");
-        // Nawet zmienione id w DTO nie nadpisuje id edytowanej fiszki
         dto.setId(99);
-        // Data z DTO też nie wraca do modelu: zmienia ją tylko SM-2
         dto.setNextReviewDate(REVIEW.plusDays(30));
 
         FlashcardMapper.updateModel(dto, card);

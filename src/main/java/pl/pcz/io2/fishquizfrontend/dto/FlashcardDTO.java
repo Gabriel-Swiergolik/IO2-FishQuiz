@@ -8,7 +8,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.scene.image.Image;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * Fiszka w widoku: pola jako właściwości JavaFX, do wiązania z kontrolkami.
@@ -23,14 +23,15 @@ public class FlashcardDTO {
     // Ścieżka zapisywana w bazie; obraz poniżej służy tylko do wyświetlania
     private final StringProperty imagePath = new SimpleStringProperty();
     private final ObjectProperty<Image> image = new SimpleObjectProperty<>();
-    // Tylko do wyświetlenia (lista); stan SM-2 zmienia wyłącznie quiz, więc nie wraca do modelu
-    private final ObjectProperty<LocalDate> nextReviewDate = new SimpleObjectProperty<>();
+    // Tylko do wyświetlenia (lista); stan powtórek zmienia wyłącznie quiz, więc nie wraca do modelu
+    private final ObjectProperty<LocalDateTime> nextReviewDate = new SimpleObjectProperty<>();
 
     /** Pusta fiszka (id 0). */
     public FlashcardDTO() {}
 
     /**
      * Fiszka z treścią i obrazem do wyświetlenia.
+     *
      * @param front awers
      * @param back rewers
      * @param img obraz do wyświetlenia albo {@code null}
@@ -76,10 +77,10 @@ public class FlashcardDTO {
     /** @param value wczytany obraz, tylko do wyświetlania */
     public void setImage(Image value) { image.set(value); }
 
-    /** @return właściwość JavaFX: data następnej powtórki, tylko do wyświetlania (do wiązania w widoku) */
-    public ObjectProperty<LocalDate> nextReviewDateProperty() { return nextReviewDate; }
-    /** @return data następnej powtórki, tylko do wyświetlania */
-    public LocalDate getNextReviewDate() { return nextReviewDate.get(); }
-    /** @param value data następnej powtórki, tylko do wyświetlania */
-    public void setNextReviewDate(LocalDate value) { nextReviewDate.set(value); }
+    /** @return właściwość JavaFX: termin następnej powtórki, tylko do wyświetlania (do wiązania w widoku) */
+    public ObjectProperty<LocalDateTime> nextReviewDateProperty() { return nextReviewDate; }
+    /** @return termin następnej powtórki, tylko do wyświetlania */
+    public LocalDateTime getNextReviewDate() { return nextReviewDate.get(); }
+    /** @param value termin następnej powtórki, tylko do wyświetlania */
+    public void setNextReviewDate(LocalDateTime value) { nextReviewDate.set(value); }
 }

@@ -12,6 +12,7 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.TilePane?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.TextFlow?>
 
 <!-- Zakładka "Quiz": ekran startowy → awers → awers + rewers z oceną → podsumowanie.
      Widoczny jest zawsze jeden z trzech paneli (przełącza QuizController). -->
@@ -37,15 +38,15 @@
                 <Insets top="20" right="20" bottom="20" left="20"/>
             </padding>
             <Label fx:id="progressLabel"/>
-            <Label fx:id="frontLabel" styleClass="quiz-front" wrapText="true"/>
+            <TextFlow fx:id="frontFlow" textAlignment="CENTER"/>
             <Button fx:id="showAnswerButton" text="Pokaż odpowiedź" onAction="#onShowAnswer"/>
             <VBox fx:id="answerBox" spacing="12" alignment="TOP_CENTER">
                 <Separator/>
-                <Label fx:id="backLabel" styleClass="quiz-back" wrapText="true"/>
+                <TextFlow fx:id="backFlow" textAlignment="CENTER"/>
                 <ImageView fx:id="answerImage" fitWidth="360" fitHeight="220" preserveRatio="true" smooth="true"/>
                 <Label text="Oceń swoją odpowiedź:"/>
-                <!-- Przyciski ocen 0–5 tworzy kontroler na podstawie AnswerQuality -->
-                <TilePane fx:id="gradePane" prefColumns="3" hgap="8" vgap="8" alignment="CENTER"/>
+                <!-- Przyciski 4 ocen w stylu Anki tworzy kontroler na podstawie AnswerQuality -->
+                <TilePane fx:id="gradePane" prefColumns="4" hgap="8" vgap="8" alignment="CENTER"/>
             </VBox>
         </VBox>
     </ScrollPane>
