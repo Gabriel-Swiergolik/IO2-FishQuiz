@@ -15,6 +15,7 @@
         <maven.compiler.target>21</maven.compiler.target>
         <junit.version>5.12.1</junit.version>
         <slf4j.version>2.0.12</slf4j.version>
+        <testfx.version>4.0.18</testfx.version>
     </properties>
 
     <dependencies>
@@ -48,6 +49,26 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-engine</artifactId>
             <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Testy E2E interfejsu: TestFX + Monocle (JavaFX bez ekranu, działa też w CI na Linuksie) -->
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>testfx-core</artifactId>
+            <version>${testfx.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>testfx-junit5</artifactId>
+            <version>${testfx.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>openjfx-monocle</artifactId>
+            <version>21.0.2</version>
             <scope>test</scope>
         </dependency>
 
@@ -94,6 +115,18 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
+                <configuration>
+                    <!-- Testy interfejsu (TestFX) idą na wirtualnym ekranie Monocle, więc nie potrzeba wyświetlacza -->
+                    <systemPropertyVariables>
+                        <testfx.headless>true</testfx.headless>
+                        <testfx.robot>glass</testfx.robot>
+                        <glass.platform>Monocle</glass.platform>
+                        <monocle.platform>Headless</monocle.platform>
+                        <prism.order>sw</prism.order>
+                        <prism.text>t2k</prism.text>
+                        <java.awt.headless>true</java.awt.headless>
+                    </systemPropertyVariables>
+                </configuration>
             </plugin>
             <!-- Czytelny błąd zamiast "invalid target release: 21" przy starszym JDK -->
             <plugin>

@@ -6,10 +6,15 @@ import com.j256.ormlite.support.ConnectionSource;
 import org.junit.jupiter.api.Test;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
+import pl.pcz.io2.fishquizfrontend.model.FlashcardSet;
+import pl.pcz.io2.fishquizfrontend.model.FlashcardSetItem;
 import pl.pcz.io2.fishquizfrontend.model.Quiz;
-import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
+import pl.pcz.io2.fishquizfrontend.model.QuizQuestion;
 
 import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -40,15 +45,17 @@ class DatabaseManagerTest extends DbTestSupport {
         ConnectionSource source = DatabaseManager.getConnectionSource();
 
         assertTrue(DaoManager.createDao(source, Flashcard.class).isTableExists());
+        assertTrue(DaoManager.createDao(source, FlashcardSet.class).isTableExists());
+        assertTrue(DaoManager.createDao(source, FlashcardSetItem.class).isTableExists());
         assertTrue(DaoManager.createDao(source, Quiz.class).isTableExists());
-        assertTrue(DaoManager.createDao(source, QuizFlashcard.class).isTableExists());
+        assertTrue(DaoManager.createDao(source, QuizQuestion.class).isTableExists());
     }
 
     @Test
     void secondInitIsIdempotentAndKeepsData() throws Exception {
         String url = "jdbc:sqlite:" + tempDir.resolve("test.db");
         ConnectionSource source = DatabaseManager.getConnectionSource();
-        DaoManager.createDao(source, Quiz.class).create(new Quiz(0, "Angielski"));
+        DaoManager.createDao(source, FlashcardSet.class).create(new FlashcardSet(0, "Angielski"));
 
         // Bez close(): nic się nie dzieje, to samo połączenie
         DatabaseManager.init(url);
@@ -57,9 +64,9 @@ class DatabaseManagerTest extends DbTestSupport {
         // Po close(): tabele już istnieją, dane zostają
         DatabaseManager.close();
         DatabaseManager.init(url);
-        Dao<Quiz, Integer> quizDao = DaoManager.createDao(DatabaseManager.getConnectionSource(), Quiz.class);
-        assertEquals(1, quizDao.countOf());
-        assertEquals("Angielski", quizDao.queryForAll().get(0).getTitle());
+        Dao<FlashcardSet, Integer> setDao = DaoManager.createDao(DatabaseManager.getConnectionSource(), FlashcardSet.class);
+        assertEquals(1, setDao.countOf());
+        assertEquals("Angielski", setDao.queryForAll().get(0).getTitle());
     }
 
     @Test
@@ -72,5 +79,33 @@ class DatabaseManagerTest extends DbTestSupport {
         // Po błędzie nie zostaje "pół-otwarte" połączenie, więc poprawny init działa
         DatabaseManager.init("jdbc:sqlite:" + tempDir.resolve("good.db"));
         assertTrue(Files.exists(tempDir.resolve("good.db")));
+    }
+
+    @Test
+    void legacyQuizTablesBecomeFlashcardSets() throws Exception {
+        DatabaseManager.close();
+        String url = "jdbc:sqlite:" + tempDir.resolve("legacy.db");
+        // Stary schemat: "quizy" były zestawami fiszek
+        try (Connection connection = DriverManager.getConnection(url); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE quizzes (id INTEGER PRIMARY KEY AUTOINCREMENT, title VARCHAR NOT NULL)");
+            statement.execute("CREATE TABLE quiz_flashcards (id INTEGER PRIMARY KEY AUTOINCREMENT, quizId INTEGER NOT NULL,"
+                    + " flashcardId INTEGER NOT NULL, orderIndex INTEGER)");
+            statement.execute("INSERT INTO quizzes (title) VALUES ('Angielski')");
+            statement.execute("INSERT INTO quiz_flashcards (quizId, flashcardId, orderIndex) VALUES (1, 5, 0)");
+        }
+
+        DatabaseManager.init(url);
+
+        var source = DatabaseManager.getConnectionSource();
+        assertEquals("Angielski", DaoManager.createDao(source, FlashcardSet.class).queryForAll().get(0).getTitle());
+        FlashcardSetItem item = DaoManager.createDao(source, FlashcardSetItem.class).queryForAll().get(0);
+        assertEquals(1, item.getSetId());
+        assertEquals(5, item.getFlashcardId());
+        assertEquals(0, DaoManager.createDao(source, Quiz.class).countOf());
+
+        // Drugie otwarcie nie migruje ponownie
+        DatabaseManager.close();
+        DatabaseManager.init(url);
+        assertEquals(1, DaoManager.createDao(DatabaseManager.getConnectionSource(), FlashcardSet.class).countOf());
     }
 }

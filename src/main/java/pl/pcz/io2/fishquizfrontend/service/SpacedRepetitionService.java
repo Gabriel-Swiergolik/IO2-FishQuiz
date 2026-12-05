@@ -1,7 +1,7 @@
 package pl.pcz.io2.fishquizfrontend.service;
 
 import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
-import pl.pcz.io2.fishquizfrontend.model.Flashcard;
+import pl.pcz.io2.fishquizfrontend.model.Reviewable;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -71,11 +71,12 @@ public class SpacedRepetitionService {
      * Po ukończeniu fazy nauki (lub wyborze {@link AnswerQuality#EASY}) fiszka przechodzi
      * do powtórek wielodniowych ({@code interval >= 1}).
      *
-     * @param flashcard fiszka modyfikowana w miejscu
+     * @param flashcard fiszka albo pytanie quizu modyfikowane w miejscu
      * @param quality wybrana ocena odpowiedzi (4-stopniowa skala Anki)
-     * @return ta sama instancja fiszki z zaktualizowanymi polami algorytmu
+     * @param <T> typ elementu ze stanem powtórek
+     * @return ta sama instancja z zaktualizowanymi polami algorytmu
      */
-    public Flashcard calculateNextReview(Flashcard flashcard, AnswerQuality quality) {
+    public <T extends Reviewable> T calculateNextReview(T flashcard, AnswerQuality quality) {
         LocalDateTime now = LocalDateTime.now(clock);
         double easiness = flashcard.getEasinessFactor();
         int repetitions = flashcard.getRepetitions();
@@ -169,14 +170,13 @@ public class SpacedRepetitionService {
      * Wylicza czytelny opis czasu kolejnej powtórki dla podanej oceny bez modyfikowania fiszki
      * (do wyświetlenia na przyciskach oceny w widoku quizu).
      *
-     * @param flashcard oceniana fiszka
+     * @param flashcard oceniany element (fiszka lub pytanie quizu)
      * @param quality symulowana ocena odpowiedzi
      * @return krótki opis odstępu, np. {@code "5 min"}, {@code "10 min"}, {@code "15 min"}, {@code "1 dzień"}
      */
-    public String previewInterval(Flashcard flashcard, AnswerQuality quality) {
+    public String previewInterval(Reviewable flashcard, AnswerQuality quality) {
         LocalDateTime now = LocalDateTime.now(clock);
-        Flashcard copy = new Flashcard(flashcard.getId(), flashcard.getFrontText(),
-                flashcard.getBackText(), flashcard.getImagePath());
+        Reviewable copy = new Reviewable() {};
         copy.setRepetitions(flashcard.getRepetitions());
         copy.setInterval(flashcard.getInterval());
         copy.setEasinessFactor(flashcard.getEasinessFactor());

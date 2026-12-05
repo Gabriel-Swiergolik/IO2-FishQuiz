@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test;
 import pl.pcz.io2.fishquizdb.DbTestSupport;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.dao.impl.FlashcardDAOImpl;
-import pl.pcz.io2.fishquizfrontend.dao.impl.QuizDAOImpl;
-import pl.pcz.io2.fishquizfrontend.dto.QuizDTO;
+import pl.pcz.io2.fishquizfrontend.dao.impl.FlashcardSetDAOImpl;
+import pl.pcz.io2.fishquizfrontend.dto.FlashcardSetDTO;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 
 import java.util.List;
@@ -17,16 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class QuizSetServiceTest extends DbTestSupport {
+class FlashcardSetServiceTest extends DbTestSupport {
     private FlashcardDAOImpl flashcardDao;
-    private QuizDAOImpl quizDao;
-    private QuizSetService service;
+    private FlashcardSetDAOImpl setDao;
+    private FlashcardSetService service;
 
     @BeforeEach
     void setUp() {
         flashcardDao = new FlashcardDAOImpl();
-        quizDao = new QuizDAOImpl();
-        service = new QuizSetService(quizDao, new ActionLogger());
+        setDao = new FlashcardSetDAOImpl();
+        service = new FlashcardSetService(setDao, new ActionLogger());
     }
 
     private Flashcard card(String front) {
@@ -35,26 +35,26 @@ class QuizSetServiceTest extends DbTestSupport {
         return card;
     }
 
-    private List<Integer> setOrder(int quizId) {
-        return quizDao.getFlashcardsForQuiz(quizId).stream().map(Flashcard::getId).toList();
+    private List<Integer> setOrder(int setId) {
+        return setDao.getFlashcardsForSet(setId).stream().map(Flashcard::getId).toList();
     }
 
     @Test
     void createStripsTitleAndPersists() {
-        QuizDTO created = service.create("  Zwierzęta ");
+        FlashcardSetDTO created = service.create("  Zwierzęta ");
 
         assertNotEquals(0, created.getId());
         assertEquals("Zwierzęta", created.getTitle());
-        assertEquals("Zwierzęta", quizDao.read(created.getId()).orElseThrow().getTitle());
+        assertEquals("Zwierzęta", setDao.read(created.getId()).orElseThrow().getTitle());
     }
 
     @Test
     void blankTitleIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> service.create("   "));
         assertThrows(IllegalArgumentException.class, () -> service.create(null));
-        QuizDTO set = service.create("Kolory");
+        FlashcardSetDTO set = service.create("Kolory");
         assertThrows(IllegalArgumentException.class, () -> service.rename(set.getId(), ""));
-        assertEquals(1, quizDao.findAll().size());
+        assertEquals(1, setDao.findAll().size());
     }
 
     @Test
@@ -64,23 +64,23 @@ class QuizSetServiceTest extends DbTestSupport {
         service.create("Ćwiczenia");
         service.create("Czasowniki");
 
-        List<String> titles = service.findAll().stream().map(QuizDTO::getTitle).toList();
+        List<String> titles = service.findAll().stream().map(FlashcardSetDTO::getTitle).toList();
 
         assertEquals(List.of("Czasowniki", "Ćwiczenia", "Zwierzęta", "Żywność"), titles);
     }
 
     @Test
     void renameChangesTitle() {
-        QuizDTO set = service.create("Zwierzeta");
+        FlashcardSetDTO set = service.create("Zwierzeta");
 
         service.rename(set.getId(), " Zwierzęta ");
 
-        assertEquals("Zwierzęta", quizDao.read(set.getId()).orElseThrow().getTitle());
+        assertEquals("Zwierzęta", setDao.read(set.getId()).orElseThrow().getTitle());
     }
 
     @Test
     void renamingDeletedSetFails() {
-        QuizDTO set = service.create("Zwierzęta");
+        FlashcardSetDTO set = service.create("Zwierzęta");
         service.delete(set.getId());
 
         assertThrows(DataAccessException.class, () -> service.rename(set.getId(), "Nowa nazwa"));
@@ -89,7 +89,7 @@ class QuizSetServiceTest extends DbTestSupport {
     @Test
     void deleteKeepsCards() {
         Flashcard cat = card("kot");
-        QuizDTO set = service.create("Zwierzęta");
+        FlashcardSetDTO set = service.create("Zwierzęta");
         service.updateFlashcards(set.getId(), List.of(cat.getId()));
 
         service.delete(set.getId());
@@ -104,7 +104,7 @@ class QuizSetServiceTest extends DbTestSupport {
         Flashcard cat = card("kot");
         Flashcard dog = card("pies");
         Flashcard fish = card("ryba");
-        QuizDTO set = service.create("Zwierzęta");
+        FlashcardSetDTO set = service.create("Zwierzęta");
 
         service.updateFlashcards(set.getId(), List.of(dog.getId(), cat.getId()));
         assertEquals(List.of(dog.getId(), cat.getId()), setOrder(set.getId()));
@@ -118,8 +118,8 @@ class QuizSetServiceTest extends DbTestSupport {
     @Test
     void setsAreIndependent() {
         Flashcard cat = card("kot");
-        QuizDTO animals = service.create("Zwierzęta");
-        QuizDTO pets = service.create("Domowe");
+        FlashcardSetDTO animals = service.create("Zwierzęta");
+        FlashcardSetDTO pets = service.create("Domowe");
 
         service.updateFlashcards(animals.getId(), List.of(cat.getId()));
         service.updateFlashcards(pets.getId(), List.of(cat.getId()));
@@ -133,7 +133,7 @@ class QuizSetServiceTest extends DbTestSupport {
     void deletedCardDisappearsFromSet() {
         Flashcard cat = card("kot");
         Flashcard dog = card("pies");
-        QuizDTO set = service.create("Zwierzęta");
+        FlashcardSetDTO set = service.create("Zwierzęta");
         service.updateFlashcards(set.getId(), List.of(cat.getId(), dog.getId()));
 
         flashcardDao.delete(cat.getId());

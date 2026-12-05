@@ -7,14 +7,24 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.stage.Stage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import pl.pcz.io2.fishquizdb.AppPaths;
+import pl.pcz.io2.fishquizdb.DatabaseBackup;
 import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.util.ErrorDialogs;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Clock;
 
 /** Aplikacja JavaFX: otwiera bazę, tworzy {@link AppContext} i pokazuje główne okno (main-view.fxml). */
 public class FishQuizApp extends Application {
+    private static final Logger log = LoggerFactory.getLogger(FishQuizApp.class);
+    /** Ile dobowych kopii zapasowych bazy zachować. */
+    private static final int BACKUPS_KEPT = 7;
+
     private AppContext context;
 
     /**
@@ -25,6 +35,8 @@ public class FishQuizApp extends Application {
     @Override
     public void start(Stage primaryStage) throws IOException {
         ErrorDialogs.installUncaughtExceptionHandler();
+
+        prepareData();
 
         // Baza w start(), a nie w init(): Alert musi być pokazany w wątku JavaFX
         try {
@@ -49,6 +61,20 @@ public class FishQuizApp extends Application {
         primaryStage.setTitle("System Fiszek - Zespół IO_2");
         primaryStage.setScene(scene);
         primaryStage.show();
+    }
+
+    /**
+     * Przed otwarciem bazy: kopiuje dane ze starego położenia (katalog roboczy), jeśli to pierwsze uruchomienie
+     * w nowym katalogu, i robi dobową kopię zapasową. Błąd tych kroków jest tylko logowany, bo nie powinien
+     * blokować nauki.
+     */
+    private static void prepareData() {
+        try {
+            AppPaths.migrateLegacyData(Path.of("").toAbsolutePath(), AppPaths.dataDir());
+            DatabaseBackup.backupIfNeeded(AppPaths.databaseFile(), AppPaths.backupDir(), Clock.systemDefaultZone(), BACKUPS_KEPT);
+        } catch (RuntimeException e) {
+            log.error("Nie udało się przygotować danych aplikacji (migracja lub kopia zapasowa)", e);
+        }
     }
 
     /** Kończy zadania w tle, a potem zamyka bazę. */

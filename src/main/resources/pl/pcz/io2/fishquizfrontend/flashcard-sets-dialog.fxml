@@ -7,11 +7,11 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 
-<!-- Okno "Zarządzaj zestawami" (otwierane z zakładki "Quiz"):
+<!-- Okno "Zarządzaj zestawami" (otwierane z zakładki "Powtórka fiszek"):
      po lewej zestawy, po prawej fiszki do zaznaczenia w wybranym zestawie -->
 <HBox spacing="12" prefWidth="720" prefHeight="460" stylesheets="@app.css"
       xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="pl.pcz.io2.fishquizfrontend.controller.QuizSetsController">
+      fx:controller="pl.pcz.io2.fishquizfrontend.controller.FlashcardSetsController">
     <padding>
         <Insets top="12" right="12" bottom="12" left="12"/>
     </padding>

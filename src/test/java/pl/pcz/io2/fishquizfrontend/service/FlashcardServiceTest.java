@@ -46,7 +46,7 @@ class FlashcardServiceTest extends DbTestSupport {
 
     private File sourceImage(String name) throws IOException {
         Path file = tempDir.resolve(name);
-        Files.write(file, new byte[]{1, 2, 3});
+        Files.write(file, TestImages.png());
         return file.toFile();
     }
 
@@ -254,8 +254,8 @@ class FlashcardServiceTest extends DbTestSupport {
     void exportDeleteImportRestoresImagesWithSameBytes() throws IOException {
         Path catImage = tempDir.resolve("kot.png");
         Path dogImage = tempDir.resolve("pies.jpg");
-        Files.write(catImage, new byte[]{1, 2, 3});
-        Files.write(dogImage, new byte[]{(byte) 0xFF, (byte) 0xD8, 0, 42});
+        Files.write(catImage, TestImages.png());
+        Files.write(dogImage, TestImages.otherPng());
         service.save(form(0, "kot", "cat"), catImage.toFile(), false);
         service.save(form(0, "pies", "dog"), dogImage.toFile(), false);
         File csv = tempDir.resolve("eksport.csv").toFile();
@@ -282,7 +282,8 @@ class FlashcardServiceTest extends DbTestSupport {
         failing.failWrites = true;
         FlashcardService failingService = new FlashcardService(failing, imageManager, new CsvImportExportService(imageManager), new ActionLogger());
         Path csv = tempDir.resolve("fiszki.csv");
-        Files.writeString(csv, "front,back,imagePath,imageData\nkot,cat,kot.png,AQID\n", UTF_8);
+        Files.writeString(csv, "front,back,imagePath,imageData\nkot,cat,kot.png,"
+                + java.util.Base64.getEncoder().encodeToString(TestImages.png()) + "\n", UTF_8);
 
         assertThrows(DataAccessException.class, () -> failingService.importCsv(csv.toFile()));
         assertEquals(0, imageFileCount());

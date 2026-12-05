@@ -20,12 +20,12 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.util.Callback;
 import javafx.util.StringConverter;
-import pl.pcz.io2.fishquizfrontend.dto.QuizDTO;
+import pl.pcz.io2.fishquizfrontend.dto.FlashcardSetDTO;
 import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.service.ImageManager;
-import pl.pcz.io2.fishquizfrontend.service.QuizSession;
-import pl.pcz.io2.fishquizfrontend.service.QuizSetService;
+import pl.pcz.io2.fishquizfrontend.service.ReviewSession;
+import pl.pcz.io2.fishquizfrontend.service.FlashcardSetService;
 import pl.pcz.io2.fishquizfrontend.util.ErrorDialogs;
 import pl.pcz.io2.fishquizfrontend.util.FxTasks;
 import pl.pcz.io2.fishquizfrontend.util.RichTextFormatter;
@@ -36,19 +36,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Zakładka „Quiz” ({@code quiz-view.fxml}): powtórka fiszek na dziś albo jednego zestawu
+ * Zakładka „Powtórka fiszek” ({@code review-view.fxml}): powtórka fiszek na dziś albo jednego zestawu
  * z oceną w 4-stopniowej skali wzorowanej na systemie Anki oraz renderowaniem formatowania tekstu.
  */
-public class QuizController {
-    private final QuizSession session;
-    private final QuizSetService quizSetService;
+public class ReviewController {
+    private final ReviewSession session;
+    private final FlashcardSetService flashcardSetService;
     private final ImageManager imageManager;
     private final FxTasks fxTasks;
     /** Do okna zestawów, żeby jego kontroler też dostał zależności z AppContext. */
     private final Callback<Class<?>, Object> controllerFactory;
 
     @FXML private VBox startPane;
-    @FXML private ComboBox<QuizDTO> setCombo;
+    @FXML private ComboBox<FlashcardSetDTO> setCombo;
     @FXML private CheckBox dueOnlyCheck;
     @FXML private Button manageSetsButton;
     @FXML private Button startButton;
@@ -66,22 +66,22 @@ public class QuizController {
 
     private final BooleanProperty busy = new SimpleBooleanProperty();
     /** Pierwsza pozycja listy zestawów (id 0): wszystkie fiszki do powtórki. */
-    private final QuizDTO allDue = new QuizDTO("Wszystkie fiszki do powtórki");
+    private final FlashcardSetDTO allDue = new FlashcardSetDTO("Wszystkie fiszki do powtórki");
     private final Map<AnswerQuality, Button> gradeButtons = new EnumMap<>(AnswerQuality.class);
 
     /**
      * Kontroler tworzony przez fabrykę z {@link pl.pcz.io2.fishquizfrontend.AppContext}.
      *
      * @param session stan sesji powtórki
-     * @param quizSetService lista zestawów
+     * @param flashcardSetService lista zestawów
      * @param imageManager obrazy na odwrocie fiszki
      * @param fxTasks praca w tle
      * @param controllerFactory fabryka kontrolerów dla okna zestawów
      */
-    public QuizController(QuizSession session, QuizSetService quizSetService, ImageManager imageManager,
+    public ReviewController(ReviewSession session, FlashcardSetService flashcardSetService, ImageManager imageManager,
                           FxTasks fxTasks, Callback<Class<?>, Object> controllerFactory) {
         this.session = session;
-        this.quizSetService = quizSetService;
+        this.flashcardSetService = flashcardSetService;
         this.imageManager = imageManager;
         this.fxTasks = fxTasks;
         this.controllerFactory = controllerFactory;
@@ -103,12 +103,12 @@ public class QuizController {
 
         setCombo.setConverter(new StringConverter<>() {
             @Override
-            public String toString(QuizDTO set) {
+            public String toString(FlashcardSetDTO set) {
                 return set == null ? "" : set.getTitle();
             }
 
             @Override
-            public QuizDTO fromString(String text) {
+            public FlashcardSetDTO fromString(String text) {
                 throw new UnsupportedOperationException();
             }
         });
@@ -123,7 +123,7 @@ public class QuizController {
 
     /** Wołane przez HomeController przy wejściu na zakładkę: zestawy mogły się zmienić. */
     public void refreshSets() {
-        fxTasks.run(busy, "Nie udało się wczytać zestawów.", quizSetService::findAll, sets -> {
+        fxTasks.run(busy, "Nie udało się wczytać zestawów.", flashcardSetService::findAll, sets -> {
             int selectedId = setCombo.getValue() == null ? 0 : setCombo.getValue().getId();
             setCombo.getItems().setAll(allDue);
             setCombo.getItems().addAll(sets);
@@ -135,7 +135,7 @@ public class QuizController {
     @FXML
     private void onStart() {
         startInfoLabel.setText("");
-        QuizDTO set = setCombo.getValue();
+        FlashcardSetDTO set = setCombo.getValue();
         boolean allDueMode = set == null || set == allDue;
         int setId = allDueMode ? 0 : set.getId();
         boolean dueOnly = dueOnlyCheck.isSelected();
@@ -155,7 +155,7 @@ public class QuizController {
     @FXML
     private void onManageSets() {
         FXMLLoader loader = new FXMLLoader(
-                QuizController.class.getResource("/pl/pcz/io2/fishquizfrontend/quiz-sets-dialog.fxml"));
+                ReviewController.class.getResource("/pl/pcz/io2/fishquizfrontend/flashcard-sets-dialog.fxml"));
         loader.setControllerFactory(controllerFactory);
         Parent root;
         try {

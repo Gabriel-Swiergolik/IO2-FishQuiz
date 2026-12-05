@@ -9,7 +9,7 @@ import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.dao.FlashcardDAO;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
-import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
+import pl.pcz.io2.fishquizfrontend.model.FlashcardSetItem;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -22,7 +22,7 @@ import java.util.Optional;
 public class FlashcardDAOImpl implements FlashcardDAO {
     private final ConnectionSource connectionSource;
     private final Dao<Flashcard, Integer> flashcardDao;
-    private final Dao<QuizFlashcard, Integer> quizFlashcardDao;
+    private final Dao<FlashcardSetItem, Integer> itemDao;
 
     /**
      * Tworzy DAO ORMLite na połączeniu z {@link DatabaseManager#getConnectionSource()}.
@@ -33,7 +33,7 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         connectionSource = DatabaseManager.getConnectionSource();
         try {
             flashcardDao = DaoManager.createDao(connectionSource, Flashcard.class);
-            quizFlashcardDao = DaoManager.createDao(connectionSource, QuizFlashcard.class);
+            itemDao = DaoManager.createDao(connectionSource, FlashcardSetItem.class);
         } catch (SQLException e) {
             throw new DataAccessException("Nie udało się przygotować dostępu do fiszek", e);
         }
@@ -115,8 +115,8 @@ public class FlashcardDAOImpl implements FlashcardDAO {
     public void delete(Integer id) {
         try {
             TransactionManager.callInTransaction(connectionSource, () -> {
-                DeleteBuilder<QuizFlashcard, Integer> links = quizFlashcardDao.deleteBuilder();
-                links.where().eq(QuizFlashcard.FLASHCARD_ID_FIELD, id);
+                DeleteBuilder<FlashcardSetItem, Integer> links = itemDao.deleteBuilder();
+                links.where().eq(FlashcardSetItem.FLASHCARD_ID_FIELD, id);
                 links.delete();
                 flashcardDao.deleteById(id);
                 return null;

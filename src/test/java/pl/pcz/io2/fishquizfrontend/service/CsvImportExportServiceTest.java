@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CsvImportExportServiceTest {
-    private static final byte[] IMAGE = {(byte) 0x89, 'P', 'N', 'G', 0, 1, 2, (byte) 0xFF};
+    private static final byte[] IMAGE = TestImages.png();
 
     @TempDir
     Path tempDir;
@@ -90,6 +90,46 @@ class CsvImportExportServiceTest {
         assertEquals("﻿front,back,imagePath,imageData\r\n"
                 + "kot,cat,,\r\n"
                 + "\"a,b\",\"powiedział \"\"tak\"\"\",x.png,\r\n", content);
+    }
+
+    @Test
+    void importSkipsRowsWithImagePathOutsideImagesDir() throws IOException {
+        Path secret = tempDir.resolve("sekret.txt");
+        Files.write(secret, IMAGE);
+        File csv = file("front,back,imagePath\n"
+                + "a,b,../sekret.txt\n"
+                + "c,d," + secret.toAbsolutePath().toString().replace("\\", "/") + "\n"
+                + "e,f,ok.png\n");
+
+        CsvImportExportService.ImportResult result = service.importFromCsv(csv);
+
+        assertEquals(List.of("e"), fronts(result));
+        assertEquals(2, result.skippedRows().size());
+    }
+
+    @Test
+    void exportDoesNotReadFilesOutsideImagesDir() throws IOException {
+        Path secret = tempDir.resolve("sekret.txt");
+        Files.write(secret, IMAGE);
+        File out = tempDir.resolve("out.csv").toFile();
+
+        service.exportToCsv(List.of(new Flashcard(1, "a", "b", "../sekret.txt")), out);
+
+        assertEquals("a,b,../sekret.txt,", Files.readAllLines(out.toPath(), StandardCharsets.UTF_8).get(1));
+    }
+
+    @Test
+    void importSkipsRowsWhoseImageDataIsNotAnImage() throws IOException {
+        String text = Base64.getEncoder().encodeToString("to nie obraz".getBytes(StandardCharsets.UTF_8));
+        File csv = file("front,back,imagePath,imageData\n"
+                + "a,b,a.png," + text + "\n"
+                + "c,d,c.png," + Base64.getEncoder().encodeToString(IMAGE) + "\n");
+
+        CsvImportExportService.ImportResult result = service.importFromCsv(csv);
+
+        assertEquals(List.of("c"), fronts(result));
+        assertEquals(1, result.skippedRows().size());
+        assertEquals(1, imageFileCount());
     }
 
     @Test

@@ -8,7 +8,7 @@ import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizdb.DbTestSupport;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
-import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
+import pl.pcz.io2.fishquizfrontend.model.FlashcardSetItem;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -91,16 +91,16 @@ class FlashcardDAOImplTest extends DbTestSupport {
     void deleteRemovesCardAndItsQuizLinks() throws SQLException {
         Flashcard deleted = card("kot", NOW);
         Flashcard kept = card("pies", NOW);
-        Dao<QuizFlashcard, Integer> links = DaoManager.createDao(DatabaseManager.getConnectionSource(), QuizFlashcard.class);
-        links.create(new QuizFlashcard(1, deleted.getId(), 0));
-        links.create(new QuizFlashcard(2, deleted.getId(), 0));
-        links.create(new QuizFlashcard(1, kept.getId(), 1));
+        Dao<FlashcardSetItem, Integer> links = DaoManager.createDao(DatabaseManager.getConnectionSource(), FlashcardSetItem.class);
+        links.create(new FlashcardSetItem(1, deleted.getId(), 0));
+        links.create(new FlashcardSetItem(2, deleted.getId(), 0));
+        links.create(new FlashcardSetItem(1, kept.getId(), 1));
 
         dao.delete(deleted.getId());
 
         assertTrue(dao.read(deleted.getId()).isEmpty());
         assertTrue(dao.read(kept.getId()).isPresent());
-        List<QuizFlashcard> remaining = links.queryForAll();
+        List<FlashcardSetItem> remaining = links.queryForAll();
         assertEquals(1, remaining.size());
         assertEquals(kept.getId(), remaining.get(0).getFlashcardId());
     }

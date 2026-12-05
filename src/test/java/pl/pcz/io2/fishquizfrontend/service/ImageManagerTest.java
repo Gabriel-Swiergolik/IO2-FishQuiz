@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Bez toolkitu JavaFX nie tworzymy obiektów Image; sprawdzamy pliki i ścieżki
 class ImageManagerTest {
-    private static final byte[] CONTENT = {1, 2, 3, 4};
+    private static final byte[] CONTENT = TestImages.png();
 
     @TempDir
     Path tempDir;
@@ -87,6 +87,27 @@ class ImageManagerTest {
     }
 
     @Test
+    void saveRejectsFilesThatAreNotImagesDespiteImageExtension() throws IOException {
+        byte[] notAnImage = "to jest tekst, nie obraz".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] truncated = java.util.Arrays.copyOf(CONTENT, 5);
+        Path fake = tempDir.resolve("falszywy.png");
+        Files.write(fake, notAnImage);
+
+        assertThrows(IllegalArgumentException.class, () -> manager.saveImage(fake.toFile()));
+        assertThrows(IllegalArgumentException.class, () -> manager.saveImage(notAnImage, "a.png"));
+        assertThrows(IllegalArgumentException.class, () -> manager.saveImage(truncated, "a.png"));
+        assertThrows(IllegalArgumentException.class, () -> manager.saveImage(new byte[0], "a.png"));
+        assertFalse(Files.exists(imagesDir));
+    }
+
+    @Test
+    void saveAcceptsOtherSupportedFormatsRegardlessOfExtensionCase() {
+        assertTrue(manager.saveImage(TestImages.gif(), "a.GIF").endsWith(".gif"));
+        // Rozszerzenie decyduje o nazwie, a zawartość tylko o tym, że to w ogóle obraz
+        assertTrue(manager.saveImage(TestImages.gif(), "a.png").endsWith(".png"));
+    }
+
+    @Test
     void saveBytesRejectsNonImageExtensions() {
         assertThrows(IllegalArgumentException.class, () -> manager.saveImage(CONTENT, "notatki.txt"));
         assertThrows(IllegalArgumentException.class, () -> manager.saveImage(CONTENT, "plik"));
@@ -99,10 +120,29 @@ class ImageManagerTest {
     }
 
     @Test
-    void absolutePathIsKept() {
+    void pathsOutsideImagesDirAreRejected() throws IOException {
         Path absolute = tempDir.resolve("gdzies/indziej.png").toAbsolutePath();
 
-        assertEquals(absolute, manager.resolvePath(absolute.toString()));
+        assertThrows(IllegalArgumentException.class, () -> manager.resolvePath(absolute.toString()));
+        assertThrows(IllegalArgumentException.class, () -> manager.resolvePath("../sekret.png"));
+        assertThrows(IllegalArgumentException.class, () -> manager.resolvePath("a/../../sekret.png"));
+        assertThrows(IllegalArgumentException.class, () -> manager.resolvePath(""));
+        assertFalse(manager.isSafeName(absolute.toString()));
+        assertFalse(manager.isSafeName("../sekret.png"));
+        assertFalse(manager.isSafeName("podkatalog/obraz.png"));
+        assertTrue(manager.isSafeName("abc.png"));
+    }
+
+    @Test
+    void deleteNeverTouchesFilesOutsideImagesDir() throws IOException {
+        Path outside = tempDir.resolve("wazny.txt");
+        Files.write(outside, CONTENT);
+
+        manager.deleteImage("../wazny.txt");
+        manager.deleteImage(outside.toAbsolutePath().toString());
+
+        assertTrue(Files.exists(outside));
+        assertNull(manager.loadImage("../wazny.txt"));
     }
 
     @Test

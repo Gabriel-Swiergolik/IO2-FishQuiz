@@ -20,7 +20,7 @@ import java.util.List;
  *
  * <p>Format pliku:
  * <ul>
- *   <li>kodowanie UTF-8; eksport dopisuje na początku BOM (żeby Excel rozpoznał UTF-8), import go pomija;</li>
+ *   <li>kodowanie UTF-8; eksport dopisuje na początku CsvFormat.BOM (żeby Excel rozpoznał UTF-8), import go pomija;</li>
  *   <li>pierwszy wiersz to nagłówek {@code front,back,imagePath,imageData};</li>
  *   <li>cytowanie wg RFC 4180: pole zawierające {@code ,}, {@code "} lub znak nowej linii jest ujęte
  *       w cudzysłowy, a {@code "} wewnątrz jest podwojony; wiersze kończą się CRLF;</li>
@@ -48,8 +48,6 @@ import java.util.List;
 public class CsvImportExportService {
     private static final Logger log = LoggerFactory.getLogger(CsvImportExportService.class);
     private static final String HEADER = "front,back,imagePath,imageData";
-    private static final String EOL = "\r\n";
-    private static final char BOM = '﻿';
 
     /**
      * Wynik importu.
@@ -58,9 +56,6 @@ public class CsvImportExportService {
      * @param savedImages nazwy plików obrazów zapisanych z kolumny imageData
      */
     public record ImportResult(List<Flashcard> flashcards, List<String> skippedRows, List<String> savedImages) {}
-
-    /** Jeden rekord CSV; error != null oznacza wiersz, którego nie dało się poprawnie odczytać. */
-    private record CsvRecord(int line, List<String> fields, String error) {}
 
     private final ImageManager imageManager;
 
@@ -86,7 +81,7 @@ public class CsvImportExportService {
         } catch (IOException e) {
             throw new UncheckedIOException("Nie udało się odczytać pliku CSV " + file, e);
         }
-        if (!content.isEmpty() && content.charAt(0) == BOM) {
+        if (!content.isEmpty() && content.charAt(0) == CsvFormat.BOM) {
             content = content.substring(1);
         }
 
@@ -95,7 +90,7 @@ public class CsvImportExportService {
         List<String> savedImages = new ArrayList<>();
         boolean firstRecord = true;
         try {
-            for (CsvRecord record : parse(content)) {
+            for (CsvFormat.Record record : CsvFormat.parse(content)) {
                 String error = record.error();
                 if (error == null && firstRecord && isHeader(record.fields())) {
                     firstRecord = false;
@@ -123,6 +118,9 @@ public class CsvImportExportService {
                             error = "niepoprawne dane obrazu (Base64)";
                         }
                     }
+                }
+                if (error == null && imagePath != null && imageBytes == null && !imageManager.isSafeName(imagePath)) {
+                    error = "niedozwolona nazwa pliku obrazu (poza katalogiem obrazów)";
                 }
                 if (imageBytes != null) {
                     // Zapis na końcu, więc pominięty wiersz nie zostawia pliku
@@ -158,18 +156,18 @@ public class CsvImportExportService {
      */
     public void exportToCsv(List<Flashcard> flashcards, File file) {
         try (BufferedWriter writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
-            writer.write(BOM);
+            writer.write(CsvFormat.BOM);
             writer.write(HEADER);
-            writer.write(EOL);
+            writer.write(CsvFormat.EOL);
             for (Flashcard flashcard : flashcards) {
-                writer.write(quote(flashcard.getFrontText()));
+                writer.write(CsvFormat.quote(flashcard.getFrontText()));
                 writer.write(',');
-                writer.write(quote(flashcard.getBackText()));
+                writer.write(CsvFormat.quote(flashcard.getBackText()));
                 writer.write(',');
-                writer.write(quote(flashcard.getImagePath()));
+                writer.write(CsvFormat.quote(flashcard.getImagePath()));
                 writer.write(',');
                 writer.write(encodeImage(flashcard.getImagePath(), file));
-                writer.write(EOL);
+                writer.write(CsvFormat.EOL);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Nie udało się zapisać pliku CSV " + file, e);
@@ -184,7 +182,13 @@ public class CsvImportExportService {
         if (imagePath == null || imagePath.isBlank()) {
             return "";
         }
-        Path image = imageManager.resolvePath(imagePath);
+        Path image;
+        try {
+            image = imageManager.resolvePath(imagePath);
+        } catch (IllegalArgumentException e) {
+            log.warn("Eksport CSV {}: pominięto obraz z niebezpieczną ścieżką {}", file, imagePath);
+            return "";
+        }
         try {
             return Base64.getEncoder().encodeToString(Files.readAllBytes(image));
         } catch (IOException e) {
@@ -201,97 +205,10 @@ public class CsvImportExportService {
         }
     }
 
-    private static String quote(String value) {
-        if (value == null) {
-            return "";
-        }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
-        }
-        return value;
-    }
-
     private static boolean isHeader(List<String> fields) {
         return fields.size() >= 2
                 && fields.get(0).trim().equalsIgnoreCase("front")
                 && fields.get(1).trim().equalsIgnoreCase("back");
     }
 
-    /** Prosty parser RFC 4180: pola w cudzysłowach mogą zawierać przecinki, "" i nowe linie. */
-    private static List<CsvRecord> parse(String text) {
-        List<CsvRecord> records = new ArrayList<>();
-        int n = text.length();
-        int i = 0;
-        int line = 1;
-
-        while (i < n) {
-            int recordLine = line;
-            List<String> fields = new ArrayList<>();
-            StringBuilder field = new StringBuilder();
-            String error = null;
-            boolean blank = true;
-
-            while (true) {
-                if (i < n && text.charAt(i) == '"') {
-                    blank = false;
-                    i++;
-                    boolean closed = false;
-                    while (i < n) {
-                        char c = text.charAt(i);
-                        if (c == '"') {
-                            if (i + 1 < n && text.charAt(i + 1) == '"') {
-                                field.append('"');
-                                i += 2;
-                            } else {
-                                i++;
-                                closed = true;
-                                break;
-                            }
-                        } else {
-                            if (c == '\n') line++;
-                            field.append(c);
-                            i++;
-                        }
-                    }
-                    if (!closed) {
-                        // Do końca pliku nie było zamykającego cudzysłowu: reszta pliku to ten jeden wiersz
-                        error = "niezamknięty cudzysłów";
-                        break;
-                    }
-                    if (i < n && !isSeparator(text.charAt(i))) {
-                        error = "nieoczekiwany znak po zamykającym cudzysłowie";
-                        while (i < n && text.charAt(i) != '\n') i++;
-                    }
-                } else {
-                    while (i < n && !isSeparator(text.charAt(i))) {
-                        field.append(text.charAt(i));
-                        i++;
-                    }
-                    if (field.length() > 0) blank = false;
-                }
-
-                fields.add(field.toString());
-                field.setLength(0);
-                if (i < n && text.charAt(i) == ',') {
-                    blank = false;
-                    i++;
-                    continue;
-                }
-                // Koniec rekordu: CRLF, LF, samo CR albo koniec pliku
-                if (i < n && text.charAt(i) == '\r') i++;
-                if (i < n && text.charAt(i) == '\n') i++;
-                line++;
-                break;
-            }
-
-            if (!blank || error != null) {
-                records.add(new CsvRecord(recordLine, fields, error));
-            }
-        }
-        return records;
-    }
-
-    private static boolean isSeparator(char c) {
-        return c == ',' || c == '\r' || c == '\n';
-    }
 }

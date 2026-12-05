@@ -2,25 +2,30 @@ package pl.pcz.io2.fishquizdb;
 
 import com.j256.ormlite.jdbc.JdbcConnectionSource;
 import com.j256.ormlite.support.ConnectionSource;
+import com.j256.ormlite.support.DatabaseConnection;
 import com.j256.ormlite.table.TableUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
+import pl.pcz.io2.fishquizfrontend.model.FlashcardSet;
+import pl.pcz.io2.fishquizfrontend.model.FlashcardSetItem;
 import pl.pcz.io2.fishquizfrontend.model.Quiz;
-import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
+import pl.pcz.io2.fishquizfrontend.model.QuizQuestion;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.sql.SQLException;
 
 /**
  * Statyczny punkt dostępu do połączenia z bazą SQLite (ORMLite {@code ConnectionSource}).
  *
- * <p>Przy otwarciu tworzy brakujące tabele dla {@link Flashcard}, {@link Quiz} i {@link QuizFlashcard}.
+ * <p>Przy otwarciu tworzy brakujące tabele dla {@link Flashcard}, {@link FlashcardSet}, {@link FlashcardSetItem}, {@link Quiz}
+ * i {@link QuizQuestion}; starsze bazy (gdzie "quizy" były zestawami fiszek) przenosi na nowe nazwy tabel.
  * Połączenie jest jedno na całą aplikację; {@link #close()} je zamyka i pozwala otworzyć inne.
  */
 public final class DatabaseManager {
     private static final Logger log = LoggerFactory.getLogger(DatabaseManager.class);
-    private static final String DEFAULT_DATABASE_URL = "jdbc:sqlite:database.db";
     private static ConnectionSource connectionSource;
 
     /** Klasa narzędziowa (same metody statyczne), nie do tworzenia instancji. */
@@ -28,11 +33,16 @@ public final class DatabaseManager {
     }
 
     /**
-     * Otwiera domyślną bazę {@code database.db} w katalogu roboczym.
+     * Otwiera domyślną bazę {@code ~/.fishquiz/database.db} (katalog jest tworzony, gdy go brak, zob. {@link AppPaths}).
      * @throws DataAccessException gdy nie udało się otworzyć bazy lub utworzyć tabel
      */
     public static void init(){
-        init(DEFAULT_DATABASE_URL);
+        try {
+            Files.createDirectories(AppPaths.dataDir());
+        } catch (IOException e) {
+            throw new DataAccessException("Nie udało się utworzyć katalogu danych " + AppPaths.dataDir(), e);
+        }
+        init("jdbc:sqlite:" + AppPaths.databaseFile());
     }
 
     /**
@@ -48,6 +58,7 @@ public final class DatabaseManager {
         }
         try{
             connectionSource = new JdbcConnectionSource(databaseUrl);
+            migrateLegacyTables(connectionSource);
             createTables(connectionSource);
             log.info("Połączono z bazą danych: {}", new java.io.File(databaseUrl.replace("jdbc:sqlite:", "")).getAbsolutePath());
         }catch (SQLException e){
@@ -61,19 +72,34 @@ public final class DatabaseManager {
     }
 
     /**
-     * Włącza w SQLite wymuszanie kluczy obcych ({@code PRAGMA foreign_keys}); na razie nigdzie niewywoływana.
-     * @param source źródło połączeń ORMLite
-     * @throws SQLException gdy polecenie nie powiedzie się
+     * Starsze wersje nazywały zestawy fiszek "quizami" (tabele {@code quizzes} i {@code quiz_flashcards}).
+     * Rozpoznajemy je po tabeli {@code quiz_flashcards} i zmieniamy nazwy, żeby dane zestawów przetrwały,
+     * a nazwa {@code quizzes} była wolna dla prawdziwych quizów.
      */
-    private static void enableForeignKeys(ConnectionSource source) throws SQLException{
-        source.getReadWriteConnection(null).executeStatement("PRAGMA foreign_keys = ON;", -1);
+    private static void migrateLegacyTables(ConnectionSource source) throws SQLException {
+        DatabaseConnection connection = source.getReadWriteConnection(null);
+        try {
+            long legacy = connection.queryForLong(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'quiz_flashcards'");
+            if (legacy == 0) {
+                return;
+            }
+            connection.executeStatement("ALTER TABLE quiz_flashcards RENAME TO flashcard_set_items", -1);
+            connection.executeStatement("ALTER TABLE flashcard_set_items RENAME COLUMN quizId TO setId", -1);
+            connection.executeStatement("ALTER TABLE quizzes RENAME TO flashcard_sets", -1);
+            log.info("Przeniesiono zestawy fiszek ze starych tabel quizzes/quiz_flashcards");
+        } finally {
+            source.releaseConnection(connection);
+        }
     }
 
     /** Tworzy brakujące tabele; istniejące (i ich dane) zostają bez zmian. */
     private static void createTables(ConnectionSource source) throws SQLException {
         TableUtils.createTableIfNotExists(source, Flashcard.class);
+        TableUtils.createTableIfNotExists(source, FlashcardSet.class);
+        TableUtils.createTableIfNotExists(source, FlashcardSetItem.class);
         TableUtils.createTableIfNotExists(source, Quiz.class);
-        TableUtils.createTableIfNotExists(source, QuizFlashcard.class);
+        TableUtils.createTableIfNotExists(source, QuizQuestion.class);
     }
 
     /**

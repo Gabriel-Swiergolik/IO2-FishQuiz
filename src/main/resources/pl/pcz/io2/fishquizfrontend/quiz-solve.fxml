@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.TextFlow?>
+
+<!-- Zakładka "Rozwiązywanie quizu": wybór quizu → pytania z opcjami → podsumowanie.
+     Widoczny jest zawsze jeden z trzech paneli (przełącza QuizSolveController). -->
+<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="pl.pcz.io2.fishquizfrontend.controller.QuizSolveController">
+
+    <VBox fx:id="startPane" spacing="15" alignment="CENTER">
+        <Label text="Wybierz quiz do rozwiązania" styleClass="view-title"/>
+        <HBox spacing="8" alignment="CENTER">
+            <Label text="Quiz:"/>
+            <ComboBox fx:id="quizCombo" prefWidth="280"/>
+        </HBox>
+        <CheckBox fx:id="dueOnlyCheck" text="Tylko pytania do powtórki" selected="true"/>
+        <Button fx:id="startButton" text="Rozpocznij quiz" defaultButton="true" onAction="#onStart"/>
+        <Label fx:id="startInfoLabel"/>
+    </VBox>
+
+    <ScrollPane fx:id="questionPane" fitToWidth="true" visible="false">
+        <VBox spacing="12" alignment="TOP_CENTER">
+            <padding>
+                <Insets top="20" right="20" bottom="20" left="20"/>
+            </padding>
+            <Label fx:id="progressLabel"/>
+            <TextFlow fx:id="questionFlow" textAlignment="CENTER"/>
+            <ImageView fx:id="questionImage" fitWidth="360" fitHeight="220" preserveRatio="true" smooth="true"/>
+            <!-- Przyciski opcji tworzy kontroler dla każdego pytania -->
+            <VBox fx:id="optionsBox" spacing="8" maxWidth="520"/>
+            <Label fx:id="feedbackLabel" wrapText="true"/>
+            <Button fx:id="nextButton" text="Dalej" defaultButton="true" onAction="#onNext"/>
+        </VBox>
+    </ScrollPane>
+
+    <VBox fx:id="summaryPane" spacing="15" alignment="CENTER" visible="false">
+        <Label text="Koniec quizu" styleClass="view-title"/>
+        <Label fx:id="summaryLabel"/>
+        <Button text="Wróć" onAction="#onBackToStart"/>
+    </VBox>
+</StackPane>

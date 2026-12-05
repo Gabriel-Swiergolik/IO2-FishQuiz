@@ -4,7 +4,7 @@ import com.j256.ormlite.field.DatabaseField;
 import com.j256.ormlite.table.DatabaseTable;
 
 /**
- * Zestaw fiszek (tabela {@code quizzes}). Fiszki są przypisane przez {@link QuizFlashcard}.
+ * Quiz (tabela {@code quizzes}): nazwany zestaw pytań wielokrotnego wyboru ({@link QuizQuestion}).
  */
 @DatabaseTable(tableName = "quizzes")
 public class Quiz {
@@ -14,12 +14,13 @@ public class Quiz {
     @DatabaseField(canBeNull = false)
     private String title;
 
-    /** Pusty zestaw (wymagany przez ORMLite). */
+    /** Pusty quiz (wymagany przez ORMLite). */
     public Quiz() {}
+
     /**
-     * Zestaw o podanej nazwie.
-     * @param id identyfikator; 0 dla zestawu jeszcze niezapisanego
-     * @param title nazwa zestawu
+     * Quiz o podanej nazwie.
+     * @param id identyfikator; 0 dla quizu jeszcze niezapisanego
+     * @param title nazwa quizu
      */
     public Quiz(int id, String title) {
         this.id = id;
@@ -28,10 +29,10 @@ public class Quiz {
 
     /** @return identyfikator nadany przez bazę; 0 przed zapisem */
     public int getId() { return id; }
-    /** @param id identyfikator zestawu */
+    /** @param id identyfikator quizu */
     public void setId(int id) { this.id = id; }
-    /** @return nazwa zestawu */
+    /** @return nazwa quizu */
     public String getTitle() { return title; }
-    /** @param title nazwa zestawu */
+    /** @param title nazwa quizu */
     public void setTitle(String title) { this.title = title; }
 }

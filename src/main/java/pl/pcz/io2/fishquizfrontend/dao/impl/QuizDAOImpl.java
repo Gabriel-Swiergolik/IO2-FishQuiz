@@ -5,29 +5,25 @@ import com.j256.ormlite.dao.DaoManager;
 import com.j256.ormlite.misc.TransactionManager;
 import com.j256.ormlite.stmt.DeleteBuilder;
 import com.j256.ormlite.support.ConnectionSource;
+import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.dao.QuizDAO;
-import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.model.Quiz;
-import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
-import pl.pcz.io2.fishquizdb.DatabaseManager;
+import pl.pcz.io2.fishquizfrontend.model.QuizQuestion;
+import pl.pcz.io2.fishquizfrontend.model.Reviewable;
 
 import java.sql.SQLException;
-import java.util.ArrayList;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
- * {@link QuizDAO} na ORMLite. Skład zestawu jest w tabeli {@link QuizFlashcard}.
+ * {@link QuizDAO} na ORMLite. Usunięcie quizu i zapis wielu pytań odbywają się w transakcji.
  */
 public class QuizDAOImpl implements QuizDAO {
     private final ConnectionSource connectionSource;
     private final Dao<Quiz, Integer> quizDao;
-    private final Dao<QuizFlashcard, Integer> quizFlashcardDao;
-    private final Dao<Flashcard, Integer> flashcardDao;
+    private final Dao<QuizQuestion, Integer> questionDao;
 
     /**
      * Tworzy DAO ORMLite na połączeniu z {@link DatabaseManager#getConnectionSource()}.
@@ -37,16 +33,15 @@ public class QuizDAOImpl implements QuizDAO {
         connectionSource = DatabaseManager.getConnectionSource();
         try {
             quizDao = DaoManager.createDao(connectionSource, Quiz.class);
-            quizFlashcardDao = DaoManager.createDao(connectionSource, QuizFlashcard.class);
-            flashcardDao = DaoManager.createDao(connectionSource, Flashcard.class);
+            questionDao = DaoManager.createDao(connectionSource, QuizQuestion.class);
         } catch (SQLException e) {
             throw new DataAccessException("Nie udało się przygotować dostępu do quizów", e);
         }
     }
 
     /**
-     * Zapisuje nowy zestaw; ORMLite ustawia wygenerowane id w obiekcie.
-     * @param entity zestaw do zapisania
+     * Zapisuje nowy quiz; ORMLite ustawia wygenerowane id w obiekcie.
+     * @param entity quiz do zapisania
      * @throws DataAccessException gdy zapis się nie uda
      */
     @Override
@@ -59,9 +54,9 @@ public class QuizDAOImpl implements QuizDAO {
     }
 
     /**
-     * Odczytuje zestaw o podanym id.
+     * Odczytuje quiz o podanym id.
      * @param id identyfikator
-     * @return zestaw albo pusty {@code Optional}, gdy nie istnieje
+     * @return quiz albo pusty {@code Optional}, gdy nie istnieje
      * @throws DataAccessException gdy odczyt się nie uda
      */
     @Override
@@ -74,8 +69,8 @@ public class QuizDAOImpl implements QuizDAO {
     }
 
     /**
-     * Zapisuje zmiany zestawu (wg id).
-     * @param entity zestaw ze zmianami
+     * Zapisuje zmiany quizu (wg id).
+     * @param entity quiz ze zmianami
      * @throws DataAccessException gdy zapis się nie uda
      */
     @Override
@@ -88,18 +83,17 @@ public class QuizDAOImpl implements QuizDAO {
     }
 
     /**
-     * Usuwa zestaw i jego przypisania w jednej transakcji; same fiszki zostają.
-     * @param id identyfikator zestawu
+     * Usuwa quiz razem z jego pytaniami w jednej transakcji.
+     * @param id identyfikator quizu
      * @throws DataAccessException gdy usunięcie się nie uda (nic nie zostaje usunięte)
      */
     @Override
     public void delete(Integer id) {
         try {
-            // Najpierw powiązania z fiszkami, potem sam quiz; fiszki zostają
             TransactionManager.callInTransaction(connectionSource, () -> {
-                DeleteBuilder<QuizFlashcard, Integer> links = quizFlashcardDao.deleteBuilder();
-                links.where().eq(QuizFlashcard.QUIZ_ID_FIELD, id);
-                links.delete();
+                DeleteBuilder<QuizQuestion, Integer> questions = questionDao.deleteBuilder();
+                questions.where().eq(QuizQuestion.QUIZ_ID_FIELD, id);
+                questions.delete();
                 quizDao.deleteById(id);
                 return null;
             });
@@ -109,7 +103,7 @@ public class QuizDAOImpl implements QuizDAO {
     }
 
     /**
-     * @return wszystkie zestawy
+     * @return wszystkie quizy
      * @throws DataAccessException gdy odczyt się nie uda
      */
     @Override
@@ -121,71 +115,119 @@ public class QuizDAOImpl implements QuizDAO {
         }
     }
 
+    /**
+     * Pytania quizu w kolejności dodania (wg id).
+     * @param quizId id quizu
+     * @return pytania quizu
+     * @throws DataAccessException gdy odczyt się nie uda
+     */
     @Override
-    public List<Flashcard> getFlashcardsForQuiz(int quizId) {
+    public List<QuizQuestion> getQuestions(int quizId) {
         try {
-            // Kolumny powiązań to zwykłe inty (nie pola foreign), więc zamiast joina są dwa zapytania
-            List<QuizFlashcard> links = quizFlashcardDao.queryBuilder()
-                    .orderBy(QuizFlashcard.ORDER_INDEX_FIELD, true)
-                    .orderBy(QuizFlashcard.ID_FIELD, true)
-                    .where().eq(QuizFlashcard.QUIZ_ID_FIELD, quizId)
+            return questionDao.queryBuilder()
+                    .orderBy(QuizQuestion.ID_FIELD, true)
+                    .where().eq(QuizQuestion.QUIZ_ID_FIELD, quizId)
                     .query();
-            if (links.isEmpty()) {
-                return new ArrayList<>();
-            }
-            List<Integer> ids = links.stream().map(QuizFlashcard::getFlashcardId).toList();
-            Map<Integer, Flashcard> byId = flashcardDao.queryBuilder()
-                    .where().in(Flashcard.ID_FIELD, ids)
-                    .query().stream()
-                    .collect(Collectors.toMap(Flashcard::getId, Function.identity()));
-            // Kolejność z tabeli powiązań; powiązania do nieistniejących fiszek pomijamy
-            List<Flashcard> result = new ArrayList<>();
-            for (Integer id : ids) {
-                Flashcard card = byId.get(id);
-                if (card != null) {
-                    result.add(card);
-                }
-            }
-            return result;
         } catch (SQLException e) {
-            throw new DataAccessException("Nie udało się wczytać fiszek quizu o id " + quizId, e);
+            throw new DataAccessException("Nie udało się wczytać pytań quizu o id " + quizId, e);
         }
     }
 
+    /**
+     * Pytania quizu do powtórki, od najbardziej zaległych.
+     * @param quizId id quizu
+     * @param now chwila odniesienia
+     * @return pytania do powtórki
+     * @throws DataAccessException gdy odczyt się nie uda
+     */
     @Override
-    public boolean addFlashcardToQuiz(int quizId, int flashcardId) {
+    public List<QuizQuestion> getDueQuestions(int quizId, LocalDateTime now) {
         try {
-            return TransactionManager.callInTransaction(connectionSource, () -> {
-                long existing = quizFlashcardDao.queryBuilder()
-                        .where().eq(QuizFlashcard.QUIZ_ID_FIELD, quizId)
-                        .and().eq(QuizFlashcard.FLASHCARD_ID_FIELD, flashcardId)
-                        .countOf();
-                if (existing > 0) {
-                    return false;
+            // Daty są zapisane jako tekst ISO, więc porównanie "<=" odpowiada porównaniu chronologicznemu
+            return questionDao.queryBuilder()
+                    .orderBy(Reviewable.NEXT_REVIEW_DATE_FIELD, true)
+                    .orderBy(QuizQuestion.ID_FIELD, true)
+                    .where().eq(QuizQuestion.QUIZ_ID_FIELD, quizId)
+                    .and().le(Reviewable.NEXT_REVIEW_DATE_FIELD, now)
+                    .query();
+        } catch (SQLException e) {
+            throw new DataAccessException("Nie udało się wczytać pytań do powtórki z quizu o id " + quizId, e);
+        }
+    }
+
+    /**
+     * Odczytuje pytanie o podanym id.
+     * @param id identyfikator pytania
+     * @return pytanie albo pusty {@code Optional}
+     * @throws DataAccessException gdy odczyt się nie uda
+     */
+    @Override
+    public Optional<QuizQuestion> readQuestion(int id) {
+        try {
+            return Optional.ofNullable(questionDao.queryForId(id));
+        } catch (SQLException e) {
+            throw new DataAccessException("Nie udało się odczytać pytania o id " + id, e);
+        }
+    }
+
+    /**
+     * Zapisuje nowe pytanie; ORMLite ustawia wygenerowane id.
+     * @param question pytanie do zapisania
+     * @throws DataAccessException gdy zapis się nie uda
+     */
+    @Override
+    public void createQuestion(QuizQuestion question) {
+        try {
+            questionDao.create(question);
+        } catch (SQLException e) {
+            throw new DataAccessException("Nie udało się zapisać pytania", e);
+        }
+    }
+
+    /**
+     * Zapisuje wiele pytań w jednej transakcji.
+     * @param questions nowe pytania
+     * @throws DataAccessException gdy zapis się nie uda (nic nie zostaje zapisane)
+     */
+    @Override
+    public void createQuestions(List<QuizQuestion> questions) {
+        try {
+            TransactionManager.callInTransaction(connectionSource, () -> {
+                for (QuizQuestion question : questions) {
+                    questionDao.create(question);
                 }
-                QuizFlashcard last = quizFlashcardDao.queryBuilder()
-                        .orderBy(QuizFlashcard.ORDER_INDEX_FIELD, false)
-                        .limit(1L)
-                        .where().eq(QuizFlashcard.QUIZ_ID_FIELD, quizId)
-                        .queryForFirst();
-                int nextIndex = last == null ? 0 : last.getOrderIndex() + 1;
-                quizFlashcardDao.create(new QuizFlashcard(quizId, flashcardId, nextIndex));
-                return true;
+                return null;
             });
         } catch (SQLException e) {
-            throw new DataAccessException("Nie udało się dodać fiszki " + flashcardId + " do quizu " + quizId, e);
+            throw new DataAccessException("Nie udało się zapisać " + questions.size() + " pytań", e);
         }
     }
 
+    /**
+     * Zapisuje zmiany pytania (wg id).
+     * @param question pytanie ze zmianami
+     * @throws DataAccessException gdy zapis się nie uda
+     */
     @Override
-    public void removeFlashcardFromQuiz(int quizId, int flashcardId) {
+    public void updateQuestion(QuizQuestion question) {
         try {
-            DeleteBuilder<QuizFlashcard, Integer> links = quizFlashcardDao.deleteBuilder();
-            links.where().eq(QuizFlashcard.QUIZ_ID_FIELD, quizId)
-                    .and().eq(QuizFlashcard.FLASHCARD_ID_FIELD, flashcardId);
-            links.delete();
+            questionDao.update(question);
         } catch (SQLException e) {
-            throw new DataAccessException("Nie udało się usunąć fiszki " + flashcardId + " z quizu " + quizId, e);
+            throw new DataAccessException("Nie udało się zaktualizować pytania o id " + question.getId(), e);
+        }
+    }
+
+    /**
+     * Usuwa pytanie.
+     * @param id identyfikator pytania
+     * @throws DataAccessException gdy usunięcie się nie uda
+     */
+    @Override
+    public void deleteQuestion(int id) {
+        try {
+            questionDao.deleteById(id);
+        } catch (SQLException e) {
+            throw new DataAccessException("Nie udało się usunąć pytania o id " + id, e);
         }
     }
 }
