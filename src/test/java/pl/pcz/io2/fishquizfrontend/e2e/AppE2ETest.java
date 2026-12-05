@@ -3,8 +3,11 @@ package pl.pcz.io2.fishquizfrontend.e2e;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -19,12 +22,15 @@ import pl.pcz.io2.fishquizfrontend.FishQuizApp;
 import pl.pcz.io2.fishquizfrontend.dao.FlashcardDAO;
 import pl.pcz.io2.fishquizfrontend.dao.QuizDAO;
 import pl.pcz.io2.fishquizfrontend.dao.impl.FlashcardDAOImpl;
+import pl.pcz.io2.fishquizfrontend.dao.impl.FlashcardSetDAOImpl;
 import pl.pcz.io2.fishquizfrontend.dao.impl.QuizDAOImpl;
+import pl.pcz.io2.fishquizfrontend.dto.FlashcardSetDTO;
 import pl.pcz.io2.fishquizfrontend.dto.QuizDTO;
 import pl.pcz.io2.fishquizfrontend.dto.QuizQuestionDTO;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.model.QuizQuestion;
 import pl.pcz.io2.fishquizfrontend.service.ActionLogger;
+import pl.pcz.io2.fishquizfrontend.service.FlashcardSetService;
 import pl.pcz.io2.fishquizfrontend.service.ImageManager;
 import pl.pcz.io2.fishquizfrontend.service.QuizCsvService;
 import pl.pcz.io2.fishquizfrontend.service.QuizService;
@@ -309,5 +315,154 @@ class AppE2ETest extends ApplicationTest {
         await("lista pusta", () -> !isShown("Do usuniecia (1)"));
         assertNotNull(visibleNode("#newQuizButton"));
         assertFalse(isShown("Do usuniecia (1)"));
+    }
+
+    // --- fiszki: formatowanie, edycja, usuwanie, wyszukiwanie, zestawy ---
+
+    private Flashcard seedCard(String front, String back) {
+        Flashcard card = new Flashcard(0, front, back, null);
+        new FlashcardDAOImpl().create(card);
+        return card;
+    }
+
+    private void replaceFieldText(String id, String text) {
+        clickId(id);
+        push(KeyCode.CONTROL, KeyCode.A);
+        write(text);
+    }
+
+    @Test
+    void formattingButtonsWrapSelectionAndMarkupIsSaved() {
+        clickId("#frontField");
+        write("kot");
+        push(KeyCode.CONTROL, KeyCode.A);
+        clickId("#boldButton");
+        assertEquals("<b>kot</b>", ((TextInputControl) visibleNode("#frontField")).getText());
+
+        clickId("#backArea");
+        write("cat");
+        push(KeyCode.CONTROL, KeyCode.A);
+        clickId("#underlineButton");
+        clickId("#saveButton");
+
+        FlashcardDAO dao = new FlashcardDAOImpl();
+        await("zapis fiszki w bazie", () -> dao.findAll().size() == 1);
+        assertEquals("<b>kot</b>", dao.findAll().get(0).getFrontText());
+        assertEquals("<u>cat</u>", dao.findAll().get(0).getBackText());
+
+        clickTab("Przeglądanie");
+        // Tabela pokazuje tekst bez znaczników
+        await("fiszka na liście", () -> isShown("cat"));
+        assertFalse(isShown("<u>cat</u>"));
+    }
+
+    @Test
+    void editingFlashcardChangesTextAndKeepsReviewProgress() {
+        Flashcard card = new Flashcard(0, "kot", "cat", null);
+        card.setRepetitions(3);
+        card.setInterval(6);
+        FlashcardDAO dao = new FlashcardDAOImpl();
+        dao.create(card);
+
+        clickTab("Przeglądanie");
+        await("fiszka na liście", () -> isShown("cat"));
+        clickText("cat");
+        clickId("#editButton");
+        await("formularz z danymi fiszki", () -> ((TextInputControl) visibleNode("#frontField")).getText().equals("kot"));
+        replaceFieldText("#frontField", "pies");
+        clickId("#saveButton");
+
+        await("zapis zmiany", () -> dao.read(card.getId()).orElseThrow().getFrontText().equals("pies"));
+        Flashcard saved = dao.read(card.getId()).orElseThrow();
+        assertEquals("cat", saved.getBackText());
+        assertEquals(3, saved.getRepetitions());
+        assertEquals(6, saved.getInterval());
+        assertEquals(1, dao.findAll().size());
+        // Po zapisie edycji wracamy do przeglądania
+        await("powrót do listy", () -> isShown("pies"));
+    }
+
+    @Test
+    void deletingFlashcardAfterConfirmationRemovesIt() {
+        seedCard("kot", "cat");
+        FlashcardDAO dao = new FlashcardDAOImpl();
+
+        clickTab("Przeglądanie");
+        await("fiszka na liście", () -> isShown("cat"));
+        clickText("cat");
+        clickId("#deleteButton");
+        await("okno potwierdzenia", () -> !lookup(hasText("OK")).queryAll().isEmpty());
+        push(KeyCode.ENTER);
+
+        await("fiszka usunięta z bazy", () -> dao.findAll().isEmpty());
+        await("lista pusta", () -> !isShown("cat"));
+    }
+
+    @Test
+    void cancellingDeleteKeepsFlashcard() {
+        seedCard("kot", "cat");
+        FlashcardDAO dao = new FlashcardDAOImpl();
+
+        clickTab("Przeglądanie");
+        await("fiszka na liście", () -> isShown("cat"));
+        clickText("cat");
+        clickId("#deleteButton");
+        await("okno potwierdzenia", () -> !lookup(hasText("Cancel")).queryAll().isEmpty()
+                || !lookup(hasText("Anuluj")).queryAll().isEmpty());
+        push(KeyCode.ESCAPE);
+
+        await("okno zamknięte", () -> lookup(hasText("OK")).queryAll().isEmpty());
+        assertEquals(1, dao.findAll().size());
+        assertTrue(isShown("cat"));
+    }
+
+    @Test
+    void searchFieldFiltersFlashcardList() {
+        seedCard("kot", "cat");
+        seedCard("pies", "dog");
+
+        clickTab("Przeglądanie");
+        await("obie fiszki", () -> isShown("cat") && isShown("dog"));
+        clickId("#filterField");
+        write("dog");
+
+        await("filtr", () -> !isShown("cat"));
+        assertTrue(isShown("dog"));
+    }
+
+    @Test
+    void reviewOfSingleSetShowsOnlyCardsFromThatSet() {
+        seedCard("kot", "cat");
+        Flashcard dog = seedCard("pies", "dog");
+        FlashcardSetService sets = new FlashcardSetService(new FlashcardSetDAOImpl(), new ActionLogger());
+        FlashcardSetDTO set = sets.create("Psy");
+        sets.updateFlashcards(set.getId(), List.of(dog.getId()));
+
+        clickTab("Powtórka fiszek");
+        await("zestaw na liście", () -> ((ComboBox<?>) visibleNode("#setCombo")).getItems().size() == 2);
+        clickId("#setCombo");
+        clickPopupText("Psy");
+        clickText("Rozpocznij test");
+
+        await("awers fiszki z zestawu", () -> flowText("#frontFlow").equals("pies"));
+        clickText("Pokaż odpowiedź");
+        await("rewers", () -> flowText("#backFlow").equals("dog"));
+        clickOn(lookup((Node n) -> n instanceof Button b && b.getText() != null
+                && b.getText().startsWith("Dobrze")).match(isVisible()).queryAll().iterator().next());
+
+        // To była jedyna fiszka zestawu, więc sesja się kończy, a fiszka spoza zestawu zostaje nietknięta
+        await("podsumowanie", () -> isShown("Koniec powtórki"));
+        FlashcardDAO dao = new FlashcardDAOImpl();
+        assertEquals(1, dao.read(dog.getId()).orElseThrow().getRepetitions());
+        assertEquals(0, dao.findAll().stream().filter(c -> c.getFrontText().equals("kot")).findFirst()
+                .orElseThrow().getRepetitions());
+    }
+
+    @Test
+    void reviewWithNoCardsShowsInfoInsteadOfStarting() {
+        clickTab("Powtórka fiszek");
+        clickText("Rozpocznij test");
+
+        await("informacja o braku fiszek", () -> isShown("Brak fiszek do powtórki"));
     }
 }

@@ -24,6 +24,10 @@ public class FishQuizApp extends Application {
     private static final Logger log = LoggerFactory.getLogger(FishQuizApp.class);
     /** Ile dobowych kopii zapasowych bazy zachować. */
     private static final int BACKUPS_KEPT = 7;
+    /** Najmniejsza szerokość okna w pikselach. */
+    private static final double MIN_WINDOW_WIDTH = 760;
+    /** Najmniejsza wysokość okna w pikselach. */
+    private static final double MIN_WINDOW_HEIGHT = 560;
 
     private AppContext context;
 
@@ -58,6 +62,9 @@ public class FishQuizApp extends Application {
         Parent root = loader.load();
 
         Scene scene = new Scene(root, 800, 600);
+        // Poniżej tego rozmiaru zakładki z tabelami przestają być czytelne
+        primaryStage.setMinWidth(MIN_WINDOW_WIDTH);
+        primaryStage.setMinHeight(MIN_WINDOW_HEIGHT);
         primaryStage.setTitle("System Fiszek - Zespół IO_2");
         primaryStage.setScene(scene);
         primaryStage.show();

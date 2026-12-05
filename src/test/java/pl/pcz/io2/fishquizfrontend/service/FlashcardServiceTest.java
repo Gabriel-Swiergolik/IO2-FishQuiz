@@ -94,7 +94,7 @@ class FlashcardServiceTest extends DbTestSupport {
     }
 
     @Test
-    void editUpdatesTextsAndKeepsSm2State() {
+    void editUpdatesTextsAndKeepsReviewState() {
         Flashcard card = new Flashcard(0, "kot", "cat", null);
         card.setInterval(6);
         card.setRepetitions(2);

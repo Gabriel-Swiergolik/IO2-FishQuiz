@@ -26,7 +26,7 @@ public final class FlashcardMapper {
     }
 
     /**
-     * Nowa fiszka z domyślnym stanem SM-2; do edycji istniejącej użyj {@link #updateModel}.
+     * Nowa fiszka z domyślnym stanem powtórek; do edycji istniejącej użyj {@link #updateModel}.
      * @param dto dane z widoku
      * @return nowy model z id, treścią i ścieżką obrazu z DTO
      */
@@ -35,7 +35,7 @@ public final class FlashcardMapper {
     }
 
     /**
-     * Przepisuje tylko pola edytowalne w widoku; id i stan SM-2 zostają bez zmian.
+     * Przepisuje tylko pola edytowalne w widoku; id i stan powtórek zostają bez zmian.
      * @param dto dane z widoku
      * @param target fiszka z bazy, zmieniana w miejscu
      */

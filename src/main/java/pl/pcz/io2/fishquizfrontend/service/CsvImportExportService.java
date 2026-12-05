@@ -31,7 +31,7 @@ import java.util.List;
  *       Base64 zajmuje ok. 4/3 rozmiaru obrazu, a Excel obcina komórki dłuższe niż 32 767 znaków,
  *       więc pliku z dużymi obrazami nie należy zapisywać w Excelu.</li>
  * </ul>
- * Postęp SM-2 i zestawy nie są eksportowane.
+ * Postęp powtórek i zestawy nie są eksportowane.
  *
  * <p>Import jest pobłażliwy: akceptuje też końce linii LF, brak nagłówka i stary format bez kolumn
  * {@code imageData} i {@code imagePath}. Gdy {@code imageData} jest puste, {@code imagePath} trafia do fiszki
@@ -51,7 +51,7 @@ public class CsvImportExportService {
 
     /**
      * Wynik importu.
-     * @param flashcards nowe fiszki (id 0, domyślny stan SM-2), jeszcze niezapisane w bazie
+     * @param flashcards nowe fiszki (id 0, domyślny stan powtórek), jeszcze niezapisane w bazie
      * @param skippedRows opisy pominiętych wierszy, z numerem linii w pliku
      * @param savedImages nazwy plików obrazów zapisanych z kolumny imageData
      */

@@ -66,6 +66,8 @@ Wszystko leży w katalogu użytkownika `~/.fishquiz/` (Linux: `/home/ty/.fishqui
   nie czyta ani nie usuwa plików spoza tego katalogu.
 - `backups/`: **kopia zapasowa bazy** `database-RRRR-MM-DD.db`, robiona przy pierwszym starcie danego dnia
   (zostaje 7 najnowszych). Aby przywrócić dane, zamknij aplikację i skopiuj wybraną kopię jako `database.db`.
+  Kopia obejmuje tylko bazę, a nie katalog `images/`: żeby nie stracić obrazków, kopiuj też cały `~/.fishquiz/images/`
+  albo używaj eksportu CSV, który zawiera obrazki (Base64).
 
 Przy pierwszym uruchomieniu nowej wersji dane ze starego miejsca (`database.db` i `images/` w katalogu roboczym)
 są kopiowane do `~/.fishquiz/`, a oryginały zostają. Stare "quizy" (zestawy fiszek) są przenoszone do tabel
@@ -79,7 +81,7 @@ Testy nie dotykają danych użytkownika.
 - `imagePath` to nazwa pliku w `images/`; puste pole = brak obrazka.
 - `imageData` to zawartość obrazka w Base64, więc sam plik CSV wystarcza, żeby odtworzyć obrazki
   (np. na innym komputerze albo po usunięciu fiszek). Format obrazka wynika z rozszerzenia w `imagePath`.
-  Przy imporcie obrazek jest zapisywany w `images/` pod nową nazwą. Postęp SM-2 i zestawy nie są eksportowane.
+  Przy imporcie obrazek jest zapisywany w `images/` pod nową nazwą. Postęp powtórek i zestawy nie są eksportowane.
 - Import jest pobłażliwy: przyjmuje też końce linii LF, brak nagłówka i stare pliki bez kolumn `imageData`
   i `imagePath`. Błędny wiersz (zła liczba pól, pusty awers lub rewers, źle postawiony cudzysłów, niepoprawne
   dane obrazka) jest pomijany, a reszta pliku się importuje.
