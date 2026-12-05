@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/Gabriel-Swiergolik/IO2-FishQuiz/actions/workflows/build.yml/badge.svg)](https://github.com/Gabriel-Swiergolik/IO2-FishQuiz/actions/workflows/build.yml)
 
-System Fiszek: desktopowa aplikacja do nauki z fiszek z powtórkami w odstępach (spaced repetition, schemat wzorowany na Anki: 4 oceny, kroki w minutach, potem odstępy w dniach).
+System Fiszek: desktopowa aplikacja do nauki z fiszek z powtórkami w odstępach (spaced repetition, uproszczony schemat Anki oparty na SM-2: 4 oceny, kroki w minutach, potem odstępy w dniach).
 Projekt zespołu IO_2 (PCz). Stos: Java 21, JavaFX 21 (FXML), SQLite przez ORMLite, Maven (wrapper w repo).
 
 ## Funkcje
@@ -13,7 +13,7 @@ Projekt zespołu IO_2 (PCz). Stos: Java 21, JavaFX 21 (FXML), SQLite przez ORMLi
   (z potwierdzeniem, także klawiszem Delete).
 - **Import i eksport CSV** (format poniżej) z podsumowaniem pominiętych wierszy.
 - **Powtórka fiszek**: fiszki na dziś, ocena odpowiedzi (Nie pamiętam / Trudno / Dobrze / Łatwo), wyliczenie następnej powtórki i podsumowanie sesji.
-- **Zestawy fiszek**: okno „Zarządzaj zestawami…” w zakładce „Quiz” (tworzenie, zmiana nazwy, usuwanie,
+- **Zestawy fiszek**: okno „Zarządzaj zestawami…” (przycisk w zakładce „Powtórka fiszek”) (tworzenie, zmiana nazwy, usuwanie,
   przypisywanie fiszek). Powtórkę można uruchomić dla jednego zestawu: tylko fiszki do powtórki albo wszystkie
   (pole „Tylko fiszki do powtórki”). Usunięcie zestawu nie usuwa fiszek.
 - **Quizy** (zestawy pytań wielokrotnego wyboru): zakładka „Quizy” to tworzenie, zmiana nazwy i usuwanie quizów oraz pytań
@@ -116,6 +116,10 @@ doxygen Doxyfile
 ```
 
 Wynik trafia do `docs/doxygen/` (w `.gitignore`); strona startowa to `docs/doxygen/index.html`.
+Strona startowa (architektura, model danych, algorytm powtórek) to `docs/mainpage.md`, a dokumentacja
+[użytkowa](docs/dokumentacja-uzytkowa.md) i [wdrożeniowa](docs/dokumentacja-wdrozeniowa.md) leżą obok niej w `docs/`
+i trafiają do tego samego HTML. Opisy pakietów są w plikach `package-info.java`.
+Zrzuty ekranu do dokumentacji nie mogą trafić do `docs/images/` (wzorzec `images/` jest w `.gitignore`), więc użyj np. `docs/screenshots/`.
 Nowe klasy i publiczne metody opisujemy komentarzem `/** */` po polsku z tagami Javadoc
 (`@param`, `@return`, `@throws`); komentarze wewnątrz metod zostają jako `//`.
 

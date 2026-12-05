@@ -19,13 +19,15 @@ import java.time.temporal.ChronoUnit;
  *       ({@code interval == 0}) skaluje powtórkę według kroków
  *       10 min → 15 min →
  *       20 min → 1 dzień, a dla fiszki utrwalonej
- *       ({@code interval >= 1}) mnoży poprzedni odstęp przez 1.2;</li>
+ *       ({@code interval >= 1}) mnoży poprzedni odstęp przez 1.2 (zaokrąglone, co najmniej o 1 dzień więcej);</li>
  *   <li>{@link AnswerQuality#GOOD} – zachowuje współczynnik łatwości; pierwsze użycie na nowej fiszce
  *       ustawia powtórkę za 10 minut ({@code repetitions = 1},
  *       {@code interval = 0}), kolejne zatwierdza kartę na 1 dzień ({@code interval = 1}),
- *       następne na 6 dni, a dalsze wyznaczają {@code round(interval * EF)};</li>
- *   <li>{@link AnswerQuality#EASY} – podnosi współczynnik łatwości o 0.15; dla fiszki w fazie nauki
- *       od razu zatwierdza ją z odstępem 4 dni, a dla utrwalonych stosuje mnożnik {@code EF * 1.3}.</li>
+ *       następne na 6 dni, a dalsze wyznaczają {@code round(interval * EF)} (co najmniej o 1 dzień więcej);</li>
+ *   <li>{@link AnswerQuality#EASY} – podnosi współczynnik łatwości o 0.15 (bez górnej granicy); dla fiszki
+ *       w fazie nauki ({@code interval == 0}) od razu zatwierdza ją z odstępem 4 dni, dla {@code interval == 1}
+ *       ustawia 8 dni ({@code round(6 * 1.3)}, bez udziału EF), a dla pozostałych stosuje
+ *       {@code round(interval * EF * 1.3)} (co najmniej o 1 dzień więcej).</li>
  * </ul>
  * Serwis modyfikuje przekazaną encję w pamięci; zapis do bazy należy do wywołującego.
  */
