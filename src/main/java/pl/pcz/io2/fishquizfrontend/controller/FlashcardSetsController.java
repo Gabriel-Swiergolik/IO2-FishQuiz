@@ -182,7 +182,10 @@ public class FlashcardSetsController {
         }, ignored -> statusLabel.setText("Zapisano zestaw „" + selected.getTitle() + "”: fiszek " + ids.size() + "."));
     }
 
-    /** Zaznacza fiszki należące do wybranego zestawu. */
+    /**
+     * Zaznacza fiszki należące do wybranego zestawu.
+     * @param set wybrany zestaw albo {@code null}, gdy nic nie wybrano
+     */
     private void loadAssignment(FlashcardSetDTO set) {
         checked.values().forEach(property -> property.set(false));
         if (set == null) {
@@ -204,7 +207,10 @@ public class FlashcardSetsController {
         checked.forEach((cardId, property) -> property.set(ids.contains(cardId)));
     }
 
-    /** Po zmianie zestawów wczytuje listę od nowa i zaznacza zestaw o podanym id (0 = żaden). */
+    /**
+     * Po zmianie zestawów wczytuje listę od nowa i zaznacza zestaw o podanym id (0 = żaden).
+     * @param selectId id zestawu do zaznaczenia
+     */
     private void reloadSets(int selectId) {
         fxTasks.run(busy, "Nie udało się wczytać zestawów.", flashcardSetService::findAll, list -> {
             sets.setAll(list);
@@ -213,7 +219,12 @@ public class FlashcardSetsController {
         });
     }
 
-    /** Pyta o nazwę zestawu; pusta nazwa → ostrzeżenie i brak wyniku. */
+    /**
+     * Pyta o nazwę zestawu; pusta nazwa → ostrzeżenie i brak wyniku.
+     * @param header nagłówek okna dialogowego
+     * @param initial nazwa wstępnie wpisana w polu
+     * @return wpisana nazwa albo {@code Optional.empty()} (anulowano lub pusta nazwa)
+     */
     private Optional<String> askTitle(String header, String initial) {
         TextInputDialog dialog = new TextInputDialog(initial);
         dialog.initOwner(setList.getScene().getWindow());

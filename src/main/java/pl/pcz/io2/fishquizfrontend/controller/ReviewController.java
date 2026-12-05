@@ -194,7 +194,10 @@ public class ReviewController {
         showOnly(startPane);
     }
 
-    /** Zapisuje ocenę w tle i pokazuje następną fiszkę albo podsumowanie. */
+    /**
+     * Zapisuje ocenę w tle i pokazuje następną fiszkę albo podsumowanie.
+     * @param quality ocena odpowiedzi wybrana przez użytkownika
+     */
     private void grade(AnswerQuality quality) {
         fxTasks.run(busy, "Nie udało się zapisać oceny fiszki.", () -> {
             session.grade(quality);

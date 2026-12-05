@@ -159,7 +159,10 @@ public class QuizSolveController {
         showOnly(questionPane);
     }
 
-    /** Zapisuje odpowiedź w tle, zaznacza poprawną opcję i pokazuje przycisk „Dalej”. */
+    /**
+     * Zapisuje odpowiedź w tle, zaznacza poprawną opcję i pokazuje przycisk „Dalej”.
+     * @param index indeks wybranej opcji
+     */
     private void onOption(int index) {
         fxTasks.run(busy, "Nie udało się zapisać odpowiedzi.", () -> session.answer(index), result -> {
             optionButtons.forEach(button -> button.setDisable(true));

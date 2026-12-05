@@ -244,7 +244,11 @@ public class FlashcardListController {
         return text != null && text.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 
-    /** Pierwsza linia rewersu bez znaczników formatowania, skrócona do szerokości kolumny. */
+    /**
+     * Pierwsza linia rewersu bez znaczników formatowania, skrócona do szerokości kolumny.
+     * @param text tekst rewersu (może być {@code null})
+     * @return skrócony podgląd albo pusty tekst
+     */
     private static String preview(String text) {
         if (text == null) {
             return "";

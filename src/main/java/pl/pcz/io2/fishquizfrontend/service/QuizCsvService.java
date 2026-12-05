@@ -16,7 +16,7 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Eksport i import pytań jednego quizu w formacie CSV (ta sama składnia co fiszki, zob. {@link CsvFormat}).
+ * Eksport i import pytań jednego quizu w formacie CSV (ta sama składnia co fiszki, zob. {@code CsvFormat}).
  *
  * <p>Nagłówek: {@code question,correct,wrong1,wrong2,wrong3,imagePath,imageData}. Kolumny {@code wrong2},
  * {@code wrong3}, {@code imagePath} i {@code imageData} mogą być puste. {@code imageData} to obraz w Base64,

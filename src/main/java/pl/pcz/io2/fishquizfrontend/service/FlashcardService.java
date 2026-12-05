@@ -157,6 +157,8 @@ public class FlashcardService {
     /**
      * Kasuje plik obrazu, chyba że używa go inna fiszka (np. po eksporcie i imporcie CSV
      * dwie fiszki wskazują ten sam plik). Liczba fiszek jest mała, więc wystarczy findAll.
+     * @param path ścieżka pliku obrazu
+     * @param excludingId id fiszki, której użycie pliku pomijamy
      */
     private void deleteImageIfUnused(String path, int excludingId) {
         boolean usedElsewhere = flashcardDAO.findAll().stream()
@@ -166,7 +168,10 @@ public class FlashcardService {
         }
     }
 
-    /** Zmiana w bazie już się udała, więc problem z plikiem tylko logujemy. */
+    /**
+     * Zmiana w bazie już się udała, więc problem z plikiem tylko logujemy.
+     * @param path ścieżka pliku obrazu do usunięcia
+     */
     private void deleteImageQuietly(String path) {
         try {
             imageManager.deleteImage(path);

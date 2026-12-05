@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * <p>Zapewnia:
  * <ul>
  *   <li>owijanie zaznaczonego fragmentu tekstu w kontrolkach edycyjnych JavaFX,</li>
- *   <li>parsowanie znaczników (w tym zagnieżdżonych) do węzłów {@link Text} dla {@code TextFlow},</li>
+ *   <li>parsowanie znaczników (w tym zagnieżdżonych) do węzłów {@code Text} dla {@code TextFlow},</li>
  *   <li>usuwanie znaczników do postaci czystego tekstu (walidacja, tabela, wyszukiwanie).</li>
  * </ul>
  */
@@ -68,11 +68,11 @@ public final class RichTextFormatter {
 
     /**
      * Przetwarza tekst ze znacznikami {@code <b>}, {@code <i>}, {@code <u>} na listę
-     * ostylowanych węzłów {@link Text} gotowych do wstawienia do {@code TextFlow}.
+     * ostylowanych węzłów {@code Text} gotowych do wstawienia do {@code TextFlow}.
      *
      * @param formattedText tekst źródłowy ze znacznikami (może być {@code null})
      * @param baseStyleClass opcjonalna klasa CSS przypisywana każdemu węzłowi (może być {@code null})
-     * @return lista węzłów {@link Text} z zastosowanym pogrubieniem, pochyleniem i podkreśleniem
+     * @return lista węzłów {@code Text} z zastosowanym pogrubieniem, pochyleniem i podkreśleniem
      */
     public static List<Text> toTextNodes(String formattedText, String baseStyleClass) {
         List<Text> nodes = new ArrayList<>();

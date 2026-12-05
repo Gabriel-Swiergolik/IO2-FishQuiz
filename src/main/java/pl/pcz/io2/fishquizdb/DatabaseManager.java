@@ -75,6 +75,8 @@ public final class DatabaseManager {
      * Starsze wersje nazywały zestawy fiszek "quizami" (tabele {@code quizzes} i {@code quiz_flashcards}).
      * Rozpoznajemy je po tabeli {@code quiz_flashcards} i zmieniamy nazwy, żeby dane zestawów przetrwały,
      * a nazwa {@code quizzes} była wolna dla prawdziwych quizów.
+     * @param source źródło połączeń ORMLite
+     * @throws SQLException gdy zapytanie lub zmiana nazwy tabeli się nie powiodły
      */
     private static void migrateLegacyTables(ConnectionSource source) throws SQLException {
         DatabaseConnection connection = source.getReadWriteConnection(null);
@@ -93,7 +95,11 @@ public final class DatabaseManager {
         }
     }
 
-    /** Tworzy brakujące tabele; istniejące (i ich dane) zostają bez zmian. */
+    /**
+     * Tworzy brakujące tabele; istniejące (i ich dane) zostają bez zmian.
+     * @param source źródło połączeń ORMLite
+     * @throws SQLException gdy utworzenie którejś tabeli się nie powiodło
+     */
     private static void createTables(ConnectionSource source) throws SQLException {
         TableUtils.createTableIfNotExists(source, Flashcard.class);
         TableUtils.createTableIfNotExists(source, FlashcardSet.class);

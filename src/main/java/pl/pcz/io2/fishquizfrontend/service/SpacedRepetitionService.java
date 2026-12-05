@@ -14,14 +14,14 @@ import java.time.temporal.ChronoUnit;
  * <p>Obsługuje cztery oceny z {@link AnswerQuality}:
  * <ul>
  *   <li>{@link AnswerQuality#AGAIN} – zeruje postęp ({@code repetitions = 0}, {@code interval = 0}),
- *       obniża współczynnik łatwości o 0.20 i planuje powtórkę za {@value #AGAIN_DELAY_MINUTES} minut;</li>
+ *       obniża współczynnik łatwości o 0.20 i planuje powtórkę za 5 minut;</li>
  *   <li>{@link AnswerQuality#HARD} – obniża współczynnik łatwości o 0.15; w fazie nauki
  *       ({@code interval == 0}) skaluje powtórkę według kroków
- *       {@value #HARD_STEP_1_MINUTES} min → {@value #HARD_STEP_2_MINUTES} min →
- *       {@value #HARD_STEP_3_MINUTES} min → 1 dzień, a dla fiszki utrwalonej
+ *       10 min → 15 min →
+ *       20 min → 1 dzień, a dla fiszki utrwalonej
  *       ({@code interval >= 1}) mnoży poprzedni odstęp przez 1.2;</li>
  *   <li>{@link AnswerQuality#GOOD} – zachowuje współczynnik łatwości; pierwsze użycie na nowej fiszce
- *       ustawia powtórkę za {@value #GOOD_INITIAL_DELAY_MINUTES} minut ({@code repetitions = 1},
+ *       ustawia powtórkę za 10 minut ({@code repetitions = 1},
  *       {@code interval = 0}), kolejne zatwierdza kartę na 1 dzień ({@code interval = 1}),
  *       następne na 6 dni, a dalsze wyznaczają {@code round(interval * EF)};</li>
  *   <li>{@link AnswerQuality#EASY} – podnosi współczynnik łatwości o 0.15; dla fiszki w fazie nauki

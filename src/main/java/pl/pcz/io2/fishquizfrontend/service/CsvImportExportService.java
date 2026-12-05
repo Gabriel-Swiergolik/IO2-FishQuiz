@@ -177,6 +177,9 @@ public class CsvImportExportService {
     /**
      * Base64 nie zawiera przecinków, cudzysłowów ani nowych linii, więc nie wymaga cytowania.
      * Brak pliku obrazu nie przerywa eksportu: fiszka trafia do pliku bez obrazu.
+     * @param imagePath ścieżka obrazu fiszki (może być pusta)
+     * @param file eksportowany plik CSV (używany tylko w komunikatach logu)
+     * @return obraz zakodowany w Base64 albo pusty tekst, gdy obrazu brak lub nie da się go odczytać
      */
     private String encodeImage(String imagePath, File file) {
         if (imagePath == null || imagePath.isBlank()) {

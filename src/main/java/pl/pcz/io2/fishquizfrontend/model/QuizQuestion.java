@@ -103,7 +103,7 @@ public class QuizQuestion extends Reviewable {
     }
 
     /**
-     * Ustawia błędne odpowiedzi; nadmiarowe (ponad {@value #MAX_WRONG_ANSWERS}) są odrzucane.
+     * Ustawia błędne odpowiedzi; nadmiarowe (ponad 3) są odrzucane.
      * @param wrongAnswers błędne odpowiedzi
      */
     public void setWrongAnswers(List<String> wrongAnswers) {
