@@ -10,7 +10,7 @@ import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizdb.DbTestSupport;
 
 import java.sql.SQLException;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -32,9 +32,10 @@ class ModelMappingTest extends DbTestSupport {
     }
 
     @Test
-    void flashcardRoundTripKeepsAllFieldsIncludingDate() throws SQLException {
+    void flashcardRoundTripKeepsAllFieldsIncludingDateTime() throws SQLException {
+        LocalDateTime review = LocalDateTime.of(2026, 1, 15, 14, 30, 0);
         Flashcard card = new Flashcard(0, "kot", "cat", "images/kot.png");
-        card.setNextReviewDate(LocalDate.of(2026, 1, 15));
+        card.setNextReviewDate(review);
         card.setInterval(6);
         card.setRepetitions(2);
         card.setEasinessFactor(2.36);
@@ -48,7 +49,7 @@ class ModelMappingTest extends DbTestSupport {
         assertEquals("kot", read.getFrontText());
         assertEquals("cat", read.getBackText());
         assertEquals("images/kot.png", read.getImagePath());
-        assertEquals(LocalDate.of(2026, 1, 15), read.getNextReviewDate());
+        assertEquals(review, read.getNextReviewDate());
         assertEquals(6, read.getInterval());
         assertEquals(2, read.getRepetitions());
         assertEquals(2.36, read.getEasinessFactor(), 1e-9);
@@ -82,7 +83,6 @@ class ModelMappingTest extends DbTestSupport {
         assertEquals(7, read.getFlashcardId());
         assertEquals(3, read.getOrderIndex());
 
-        // Ta sama fiszka w innym quizie jest dozwolona, ta sama para już nie
         quizFlashcardDao.create(new QuizFlashcard(2, 7, 0));
         assertThrows(SQLException.class, () -> quizFlashcardDao.create(new QuizFlashcard(1, 7, 5)));
     }

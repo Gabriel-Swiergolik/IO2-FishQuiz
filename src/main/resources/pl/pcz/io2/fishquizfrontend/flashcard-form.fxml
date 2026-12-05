@@ -18,6 +18,13 @@
 
     <Label fx:id="titleLabel" styleClass="view-title"/>
 
+    <HBox spacing="6" alignment="CENTER_LEFT">
+        <Label text="Formatowanie zaznaczonego tekstu:"/>
+        <Button fx:id="boldButton" text="B" styleClass="format-bold" focusTraversable="false" onAction="#onBold"/>
+        <Button fx:id="italicButton" text="I" styleClass="format-italic" focusTraversable="false" onAction="#onItalic"/>
+        <Button fx:id="underlineButton" text="U" styleClass="format-underline" focusTraversable="false" onAction="#onUnderline"/>
+    </HBox>
+
     <Label text="Awers"/>
     <TextField fx:id="frontField" promptText="Awers (np. słówko)"/>
 

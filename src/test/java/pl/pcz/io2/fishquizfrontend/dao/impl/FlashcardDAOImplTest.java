@@ -11,7 +11,7 @@ import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
 
 import java.sql.SQLException;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FlashcardDAOImplTest extends DbTestSupport {
-    private static final LocalDate TODAY = LocalDate.of(2026, 3, 10);
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 3, 10, 12, 0);
 
     private FlashcardDAOImpl dao;
 
@@ -30,7 +30,7 @@ class FlashcardDAOImplTest extends DbTestSupport {
         dao = new FlashcardDAOImpl();
     }
 
-    private Flashcard card(String front, LocalDate nextReview) {
+    private Flashcard card(String front, LocalDateTime nextReview) {
         Flashcard card = new Flashcard(0, front, front + "-tył", null);
         card.setNextReviewDate(nextReview);
         dao.create(card);
@@ -39,8 +39,8 @@ class FlashcardDAOImplTest extends DbTestSupport {
 
     @Test
     void createSetsGeneratedId() {
-        Flashcard first = card("kot", TODAY);
-        Flashcard second = card("pies", TODAY);
+        Flashcard first = card("kot", NOW);
+        Flashcard second = card("pies", NOW);
 
         assertTrue(first.getId() > 0);
         assertNotEquals(first.getId(), second.getId());
@@ -48,14 +48,14 @@ class FlashcardDAOImplTest extends DbTestSupport {
 
     @Test
     void readReturnsSavedCard() {
-        Flashcard saved = card("kot", TODAY);
+        Flashcard saved = card("kot", NOW);
 
         Optional<Flashcard> read = dao.read(saved.getId());
 
         assertTrue(read.isPresent());
         assertEquals("kot", read.get().getFrontText());
         assertEquals("kot-tył", read.get().getBackText());
-        assertEquals(TODAY, read.get().getNextReviewDate());
+        assertEquals(NOW, read.get().getNextReviewDate());
     }
 
     @Test
@@ -65,32 +65,32 @@ class FlashcardDAOImplTest extends DbTestSupport {
 
     @Test
     void updatePersistsChanges() {
-        Flashcard saved = card("kot", TODAY);
+        Flashcard saved = card("kot", NOW);
         saved.setBackText("cat");
         saved.setInterval(6);
-        saved.setNextReviewDate(TODAY.plusDays(6));
+        saved.setNextReviewDate(NOW.plusDays(6));
 
         dao.update(saved);
 
         Flashcard read = dao.read(saved.getId()).orElseThrow();
         assertEquals("cat", read.getBackText());
         assertEquals(6, read.getInterval());
-        assertEquals(TODAY.plusDays(6), read.getNextReviewDate());
+        assertEquals(NOW.plusDays(6), read.getNextReviewDate());
     }
 
     @Test
     void findAllReturnsEveryCard() {
         assertTrue(dao.findAll().isEmpty());
-        card("kot", TODAY);
-        card("pies", TODAY.plusDays(3));
+        card("kot", NOW);
+        card("pies", NOW.plusDays(3));
 
         assertEquals(2, dao.findAll().size());
     }
 
     @Test
     void deleteRemovesCardAndItsQuizLinks() throws SQLException {
-        Flashcard deleted = card("kot", TODAY);
-        Flashcard kept = card("pies", TODAY);
+        Flashcard deleted = card("kot", NOW);
+        Flashcard kept = card("pies", NOW);
         Dao<QuizFlashcard, Integer> links = DaoManager.createDao(DatabaseManager.getConnectionSource(), QuizFlashcard.class);
         links.create(new QuizFlashcard(1, deleted.getId(), 0));
         links.create(new QuizFlashcard(2, deleted.getId(), 0));
@@ -106,25 +106,25 @@ class FlashcardDAOImplTest extends DbTestSupport {
     }
 
     @Test
-    void dueFlashcardsIncludeTodayAndPastInDateOrder() {
-        Flashcard tomorrow = card("jutro", TODAY.plusDays(1));
-        Flashcard today = card("dziś", TODAY);
-        Flashcard lastWeek = card("tydzień temu", TODAY.minusDays(7));
-        Flashcard yesterday = card("wczoraj", TODAY.minusDays(1));
+    void dueFlashcardsIncludeNowAndPastInChronologicalOrder() {
+        Flashcard inTenMinutes = card("za 10 min", NOW.plusMinutes(10));
+        Flashcard nowCard = card("teraz", NOW);
+        Flashcard lastWeek = card("tydzień temu", NOW.minusDays(7));
+        Flashcard tenMinutesAgo = card("10 min temu", NOW.minusMinutes(10));
 
-        List<Flashcard> due = dao.getDueFlashcards(TODAY);
+        List<Flashcard> due = dao.getDueFlashcards(NOW);
 
-        assertEquals(List.of(lastWeek.getId(), yesterday.getId(), today.getId()),
+        assertEquals(List.of(lastWeek.getId(), tenMinutesAgo.getId(), nowCard.getId()),
                 due.stream().map(Flashcard::getId).toList());
-        assertTrue(due.stream().noneMatch(c -> c.getId() == tomorrow.getId()));
+        assertTrue(due.stream().noneMatch(c -> c.getId() == inTenMinutes.getId()));
     }
 
     @Test
     void dueFlashcardsSkipCardsWithoutDate() {
         card("bez daty", null);
-        Flashcard dated = card("dziś", TODAY);
+        Flashcard dated = card("teraz", NOW);
 
-        assertEquals(List.of(dated.getId()), dao.getDueFlashcards(TODAY).stream().map(Flashcard::getId).toList());
+        assertEquals(List.of(dated.getId()), dao.getDueFlashcards(NOW).stream().map(Flashcard::getId).toList());
     }
 
     @Test
@@ -141,7 +141,6 @@ class FlashcardDAOImplTest extends DbTestSupport {
 
     @Test
     void createAllIsAllOrNothing() {
-        // Druga fiszka łamie NOT NULL, więc pierwsza też nie może zostać zapisana
         List<Flashcard> cards = List.of(
                 new Flashcard(0, "kot", "cat", null),
                 new Flashcard(0, null, "dog", null));
@@ -152,7 +151,6 @@ class FlashcardDAOImplTest extends DbTestSupport {
 
     @Test
     void sqlErrorIsWrappedInDataAccessException() {
-        // frontText ma NOT NULL, więc baza odrzuca zapis
         Flashcard invalid = new Flashcard(0, null, "tył", null);
 
         DataAccessException e = assertThrows(DataAccessException.class, () -> dao.create(invalid));

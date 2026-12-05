@@ -5,111 +5,160 @@ import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+/**
+ * Testy jednostkowe algorytmu powtórek interwałowych {@link SpacedRepetitionService}.
+ */
 class SpacedRepetitionServiceTest {
-    private static final LocalDate TODAY = LocalDate.of(2026, 3, 10);
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 3, 10, 12, 0);
     private static final double DELTA = 1e-9;
 
     private final SpacedRepetitionService service = new SpacedRepetitionService(
-            Clock.fixed(TODAY.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC));
+            Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
 
     private Flashcard freshCard() {
         return new Flashcard(0, "kot", "cat", null);
     }
 
-    // junit-jupiter-params nie jest w zależnościach, więc oceny sprawdzamy pomocniczą metodą
-    private void assertFreshCardAfter(AnswerQuality quality, int repetitions, int interval, double easiness) {
+    @Test
+    void againSchedulesFiveMinutesAndResetsProgress() {
         Flashcard card = freshCard();
-
-        Flashcard result = service.calculateNextReview(card, quality);
-
-        assertSame(card, result);
-        assertEquals(repetitions, card.getRepetitions(), quality + ": repetitions");
-        assertEquals(interval, card.getInterval(), quality + ": interval");
-        assertEquals(easiness, card.getEasinessFactor(), DELTA, quality + ": EF");
-        assertEquals(TODAY.plusDays(interval), card.getNextReviewDate(), quality + ": nextReviewDate");
-    }
-
-    @Test
-    void passingGradesOnFreshCard() {
-        assertFreshCardAfter(AnswerQuality.PERFECT, 1, 1, 2.6);
-        assertFreshCardAfter(AnswerQuality.EASY, 1, 1, 2.5);
-        assertFreshCardAfter(AnswerQuality.GOOD, 1, 1, 2.36);
-    }
-
-    @Test
-    void failingGradesOnFreshCard() {
-        assertFreshCardAfter(AnswerQuality.HARD, 0, 1, 2.18);
-        assertFreshCardAfter(AnswerQuality.INCORRECT, 0, 1, 1.96);
-        assertFreshCardAfter(AnswerQuality.BLACKOUT, 0, 1, 1.7);
-    }
-
-    @Test
-    void intervalsGrowOneSixThenTimesEasiness() {
-        Flashcard card = freshCard();
-
-        service.calculateNextReview(card, AnswerQuality.EASY);
-        assertEquals(1, card.getInterval());
-        service.calculateNextReview(card, AnswerQuality.EASY);
-        assertEquals(6, card.getInterval());
-        // EASY nie zmienia EF (2.5), więc 6 * 2.5 = 15, potem round(15 * 2.5) = 38
-        service.calculateNextReview(card, AnswerQuality.EASY);
-        assertEquals(15, card.getInterval());
-        service.calculateNextReview(card, AnswerQuality.EASY);
-        assertEquals(38, card.getInterval());
-
-        assertEquals(4, card.getRepetitions());
-        assertEquals(2.5, card.getEasinessFactor(), DELTA);
-        assertEquals(TODAY.plusDays(38), card.getNextReviewDate());
-    }
-
-    @Test
-    void intervalUsesEasinessFromBeforeTheAnswer() {
-        Flashcard card = freshCard();
-        card.setRepetitions(2);
-        card.setInterval(6);
-
-        // Stary EF 2.5: round(6 * 2.5) = 15; nowy EF 2.6 dotyczy dopiero następnej powtórki
-        service.calculateNextReview(card, AnswerQuality.PERFECT);
-
-        assertEquals(15, card.getInterval());
-        assertEquals(2.6, card.getEasinessFactor(), DELTA);
-    }
-
-    @Test
-    void failureResetsMatureCard() {
-        Flashcard card = freshCard();
-        card.setRepetitions(5);
-        card.setInterval(40);
+        card.setRepetitions(3);
+        card.setInterval(15);
         card.setEasinessFactor(2.5);
 
-        service.calculateNextReview(card, AnswerQuality.INCORRECT);
+        Flashcard result = service.calculateNextReview(card, AnswerQuality.AGAIN);
 
+        assertSame(card, result);
         assertEquals(0, card.getRepetitions());
-        assertEquals(1, card.getInterval());
-        assertEquals(1.96, card.getEasinessFactor(), DELTA);
-        assertEquals(TODAY.plusDays(1), card.getNextReviewDate());
+        assertEquals(0, card.getInterval());
+        assertEquals(2.3, card.getEasinessFactor(), DELTA);
+        assertEquals(NOW.plusMinutes(SpacedRepetitionService.AGAIN_DELAY_MINUTES), card.getNextReviewDate());
+    }
 
-        // Po resecie znów 1, potem 6
-        service.calculateNextReview(card, AnswerQuality.GOOD);
+    @Test
+    void hardScalesGraduallyThroughTenFifteenTwentyMinutesThenDays() {
+        Flashcard card = freshCard();
+
+        // 1. „Trudno”: 10 min
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals(1, card.getRepetitions());
+        assertEquals(0, card.getInterval());
+        assertEquals(2.35, card.getEasinessFactor(), DELTA);
+        assertEquals(NOW.plusMinutes(SpacedRepetitionService.HARD_STEP_1_MINUTES), card.getNextReviewDate());
+
+        // 2. „Trudno”: 15 min
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals(2, card.getRepetitions());
+        assertEquals(0, card.getInterval());
+        assertEquals(NOW.plusMinutes(SpacedRepetitionService.HARD_STEP_2_MINUTES), card.getNextReviewDate());
+
+        // 3. „Trudno”: 20 min
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals(3, card.getRepetitions());
+        assertEquals(0, card.getInterval());
+        assertEquals(NOW.plusMinutes(SpacedRepetitionService.HARD_STEP_3_MINUTES), card.getNextReviewDate());
+
+        // 4. „Trudno”: przejście na 1 dzień
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals(4, card.getRepetitions());
         assertEquals(1, card.getInterval());
+        assertEquals(NOW.plusDays(1), card.getNextReviewDate());
+
+        // 5. „Trudno”: dalsze skalowanie w dniach (1 -> 2 dni)
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals(5, card.getRepetitions());
+        assertEquals(2, card.getInterval());
+        assertEquals(NOW.plusDays(2), card.getNextReviewDate());
+
+        // Dla utrwalonej fiszki o odstępie 10 dni mnoży przez 1.2 -> 12 dni
+        Flashcard mature = freshCard();
+        mature.setRepetitions(4);
+        mature.setInterval(10);
+        service.calculateNextReview(mature, AnswerQuality.HARD);
+        assertEquals(5, mature.getRepetitions());
+        assertEquals(12, mature.getInterval());
+        assertEquals(NOW.plusDays(12), mature.getNextReviewDate());
+    }
+
+    @Test
+    void goodStartsWithTenMinutesThenOneSixAndEasinessFactor() {
+        Flashcard card = freshCard();
+
+        // 1. użycie „Dobrze”: krok nauki 10 min
         service.calculateNextReview(card, AnswerQuality.GOOD);
+        assertEquals(1, card.getRepetitions());
+        assertEquals(0, card.getInterval());
+        assertEquals(NOW.plusMinutes(SpacedRepetitionService.GOOD_INITIAL_DELAY_MINUTES), card.getNextReviewDate());
+
+        // 2. użycie „Dobrze”: wyjście z fazy nauki na 1 dzień
+        service.calculateNextReview(card, AnswerQuality.GOOD);
+        assertEquals(2, card.getRepetitions());
+        assertEquals(1, card.getInterval());
+        assertEquals(NOW.plusDays(1), card.getNextReviewDate());
+
+        // 3. użycie „Dobrze”: 6 dni
+        service.calculateNextReview(card, AnswerQuality.GOOD);
+        assertEquals(3, card.getRepetitions());
         assertEquals(6, card.getInterval());
+        assertEquals(NOW.plusDays(6), card.getNextReviewDate());
+
+        // 4. użycie „Dobrze”: round(6 * 2.5) = 15 dni
+        service.calculateNextReview(card, AnswerQuality.GOOD);
+        assertEquals(4, card.getRepetitions());
+        assertEquals(15, card.getInterval());
+        assertEquals(2.5, card.getEasinessFactor(), DELTA);
+        assertEquals(NOW.plusDays(15), card.getNextReviewDate());
+    }
+
+    @Test
+    void easyGivesFourDaysInitiallyAndIncreasesEasiness() {
+        Flashcard card = freshCard();
+
+        service.calculateNextReview(card, AnswerQuality.EASY);
+
+        assertEquals(2, card.getRepetitions());
+        assertEquals(4, card.getInterval());
+        assertEquals(2.65, card.getEasinessFactor(), DELTA);
+        assertEquals(NOW.plusDays(4), card.getNextReviewDate());
     }
 
     @Test
     void easinessNeverDropsBelowFloor() {
         Flashcard card = freshCard();
-
-        for (int i = 0; i < 5; i++) {
-            service.calculateNextReview(card, AnswerQuality.BLACKOUT);
+        for (int i = 0; i < 10; i++) {
+            service.calculateNextReview(card, AnswerQuality.AGAIN);
         }
+        assertEquals(SpacedRepetitionService.MIN_EASINESS_FACTOR, card.getEasinessFactor(), DELTA);
+    }
 
-        assertEquals(1.3, card.getEasinessFactor(), DELTA);
+    @Test
+    void previewIntervalDoesNotMutateCard() {
+        Flashcard card = freshCard();
+
+        assertEquals("5 min", service.previewInterval(card, AnswerQuality.AGAIN));
+        assertEquals("10 min", service.previewInterval(card, AnswerQuality.HARD));
+        assertEquals("10 min", service.previewInterval(card, AnswerQuality.GOOD));
+        assertEquals("4 dni", service.previewInterval(card, AnswerQuality.EASY));
+        assertEquals(0, card.getRepetitions());
+        assertEquals(0, card.getInterval());
+
+        // Po pierwszym „Trudno” (10 min) podgląd kolejnych kroków: Trudno -> 15 min, Dobrze -> 1 dzień
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals("15 min", service.previewInterval(card, AnswerQuality.HARD));
+        assertEquals("1 dzień", service.previewInterval(card, AnswerQuality.GOOD));
+
+        // Po drugim „Trudno” (15 min) podgląd Trudno -> 20 min
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals("20 min", service.previewInterval(card, AnswerQuality.HARD));
+
+        // Po trzecim „Trudno” (20 min) podgląd Trudno -> 1 dzień
+        service.calculateNextReview(card, AnswerQuality.HARD);
+        assertEquals("1 dzień", service.previewInterval(card, AnswerQuality.HARD));
     }
 }

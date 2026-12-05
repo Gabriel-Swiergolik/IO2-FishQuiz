@@ -5,22 +5,30 @@ import com.j256.ormlite.dao.DaoManager;
 import com.j256.ormlite.misc.TransactionManager;
 import com.j256.ormlite.stmt.DeleteBuilder;
 import com.j256.ormlite.support.ConnectionSource;
+import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
 import pl.pcz.io2.fishquizfrontend.dao.FlashcardDAO;
 import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
-import pl.pcz.io2.fishquizdb.DatabaseManager;
 
 import java.sql.SQLException;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * {@link FlashcardDAO} na ORMLite. Usuwanie fiszki i zapis wielu fiszek odbywają się w transakcji.
+ */
 public class FlashcardDAOImpl implements FlashcardDAO {
     private final ConnectionSource connectionSource;
     private final Dao<Flashcard, Integer> flashcardDao;
     private final Dao<QuizFlashcard, Integer> quizFlashcardDao;
 
+    /**
+     * Tworzy DAO ORMLite na połączeniu z {@link DatabaseManager#getConnectionSource()}.
+     *
+     * @throws DataAccessException gdy nie udało się przygotować DAO
+     */
     public FlashcardDAOImpl() {
         connectionSource = DatabaseManager.getConnectionSource();
         try {
@@ -31,20 +39,30 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         }
     }
 
+    /**
+     * Zapisuje nową fiszkę; ORMLite ustawia wygenerowane id w obiekcie.
+     *
+     * @param entity fiszka do zapisania
+     * @throws DataAccessException gdy zapis się nie uda
+     */
     @Override
     public void create(Flashcard entity) {
         try {
-            // ORMLite sam ustawia wygenerowane id w obiekcie
             flashcardDao.create(entity);
         } catch (SQLException e) {
             throw new DataAccessException("Nie udało się zapisać fiszki", e);
         }
     }
 
+    /**
+     * Zapisuje wiele fiszek w jednej transakcji.
+     *
+     * @param flashcards lista nowych fiszek do zapisania
+     * @throws DataAccessException gdy zapis się nie uda
+     */
     @Override
     public void createAll(List<Flashcard> flashcards) {
         try {
-            // Jedna transakcja zamiast osobnego zatwierdzenia dla każdej fiszki
             TransactionManager.callInTransaction(connectionSource, () -> {
                 for (Flashcard flashcard : flashcards) {
                     flashcardDao.create(flashcard);
@@ -56,6 +74,13 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         }
     }
 
+    /**
+     * Odczytuje fiszkę o podanym id.
+     *
+     * @param id identyfikator fiszki
+     * @return fiszka albo pusty {@code Optional}, gdy nie istnieje
+     * @throws DataAccessException gdy odczyt się nie uda
+     */
     @Override
     public Optional<Flashcard> read(Integer id) {
         try {
@@ -65,6 +90,12 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         }
     }
 
+    /**
+     * Zapisuje zmiany fiszki (wg id).
+     *
+     * @param entity fiszka ze zmianami
+     * @throws DataAccessException gdy zapis się nie uda
+     */
     @Override
     public void update(Flashcard entity) {
         try {
@@ -74,10 +105,15 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         }
     }
 
+    /**
+     * Usuwa fiszkę i jej przypisania do zestawów w jednej transakcji.
+     *
+     * @param id identyfikator fiszki
+     * @throws DataAccessException gdy usunięcie się nie uda (nic nie zostaje usunięte)
+     */
     @Override
     public void delete(Integer id) {
         try {
-            // Najpierw powiązania z quizami, potem sama fiszka; razem albo wcale
             TransactionManager.callInTransaction(connectionSource, () -> {
                 DeleteBuilder<QuizFlashcard, Integer> links = quizFlashcardDao.deleteBuilder();
                 links.where().eq(QuizFlashcard.FLASHCARD_ID_FIELD, id);
@@ -90,6 +126,12 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         }
     }
 
+    /**
+     * Zwraca wszystkie zapisane fiszki.
+     *
+     * @return lista wszystkich fiszek
+     * @throws DataAccessException gdy odczyt się nie uda
+     */
     @Override
     public List<Flashcard> findAll() {
         try {
@@ -99,14 +141,21 @@ public class FlashcardDAOImpl implements FlashcardDAO {
         }
     }
 
+    /**
+     * Zwraca fiszki, których termin powtórki nie jest późniejszy niż {@code now}.
+     *
+     * @param now chwila odniesienia dla zaległych powtórek
+     * @return lista fiszek posortowana po terminie powtórki oraz po id
+     * @throws DataAccessException gdy odczyt się nie uda
+     */
     @Override
-    public List<Flashcard> getDueFlashcards(LocalDate today) {
+    public List<Flashcard> getDueFlashcards(LocalDateTime now) {
         try {
-            // Daty są zapisane jako tekst ISO, więc porównanie "<=" odpowiada porównaniu dat
+            // Daty i godziny są zapisane jako tekst ISO, więc porównanie "<=" odpowiada porównaniu chronologicznemu
             return flashcardDao.queryBuilder()
                     .orderBy(Flashcard.NEXT_REVIEW_DATE_FIELD, true)
                     .orderBy(Flashcard.ID_FIELD, true)
-                    .where().le(Flashcard.NEXT_REVIEW_DATE_FIELD, today)
+                    .where().le(Flashcard.NEXT_REVIEW_DATE_FIELD, now)
                     .query();
         } catch (SQLException e) {
             throw new DataAccessException("Nie udało się wczytać fiszek do powtórki", e);

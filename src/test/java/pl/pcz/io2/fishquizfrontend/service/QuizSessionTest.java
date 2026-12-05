@@ -10,7 +10,7 @@ import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.model.Quiz;
 
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,9 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Testy jednostkowe przebiegu sesji powtórki {@link QuizSession}.
+ */
 class QuizSessionTest {
-    private static final LocalDate TODAY = LocalDate.of(2026, 3, 10);
-    private static final Clock CLOCK = Clock.fixed(TODAY.atTime(10, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 3, 10, 10, 0);
+    private static final Clock CLOCK = Clock.fixed(NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
 
     private InMemoryFlashcardDAO dao;
     private InMemoryQuizDAO quizDao;
@@ -33,14 +36,13 @@ class QuizSessionTest {
         session = new QuizSession(dao, quizDao, new SpacedRepetitionService(CLOCK), new ActionLogger(), CLOCK);
     }
 
-    private Flashcard card(String front, LocalDate nextReview) {
+    private Flashcard card(String front, LocalDateTime nextReview) {
         Flashcard card = new Flashcard(0, front, front + "-tył", null);
         card.setNextReviewDate(nextReview);
         dao.create(card);
         return card;
     }
 
-    // Zestaw z podanymi fiszkami w tej kolejności; zwraca jego id
     private int set(String title, Flashcard... cards) {
         Quiz quiz = new Quiz(0, title);
         quizDao.create(quiz);
@@ -52,7 +54,7 @@ class QuizSessionTest {
 
     @Test
     void emptyQueueWhenNothingIsDue() {
-        card("jutro", TODAY.plusDays(1));
+        card("jutro", NOW.plusDays(1));
 
         assertEquals(0, session.start());
         assertTrue(session.isFinished());
@@ -60,73 +62,94 @@ class QuizSessionTest {
     }
 
     @Test
-    void dueCardsComeInDateOrder() {
-        Flashcard today = card("dziś", TODAY);
-        card("jutro", TODAY.plusDays(1));
-        Flashcard old = card("dawno", TODAY.minusDays(5));
+    void dueCardsComeInDateOrderAndGraduateAfterTwoGoods() {
+        Flashcard today = card("dziś", NOW);
+        card("jutro", NOW.plusDays(1));
+        Flashcard old = card("dawno", NOW.minusDays(5));
 
         assertEquals(2, session.start());
         assertEquals(old.getId(), session.current().getId());
         assertEquals(1, session.position());
+
+        // Pierwsze „Dobrze” ustawia 10 min i cofa fiszkę na koniec kolejki sesji
         session.grade(AnswerQuality.GOOD);
         assertEquals(today.getId(), session.current().getId());
         assertEquals(2, session.position());
+
+        session.grade(AnswerQuality.GOOD);
+        assertFalse(session.isFinished());
+        assertEquals(old.getId(), session.current().getId());
+
+        // Drugie „Dobrze” zatwierdza fiszki na 1 dzień
+        session.grade(AnswerQuality.GOOD);
+        assertEquals(today.getId(), session.current().getId());
         session.grade(AnswerQuality.GOOD);
         assertTrue(session.isFinished());
+        assertEquals(NOW.plusDays(1), dao.read(old.getId()).orElseThrow().getNextReviewDate());
+        assertEquals(NOW.plusDays(1), dao.read(today.getId()).orElseThrow().getNextReviewDate());
     }
 
     @Test
-    void gradingSavesSm2StateAndAdvances() {
-        Flashcard card = card("kot", TODAY);
+    void gradingEasySavesAnkiStateAndAdvances() {
+        Flashcard card = card("kot", NOW);
         session.start();
 
-        session.grade(AnswerQuality.PERFECT);
+        session.grade(AnswerQuality.EASY);
 
         Flashcard stored = dao.read(card.getId()).orElseThrow();
-        assertEquals(1, stored.getRepetitions());
-        assertEquals(1, stored.getInterval());
-        assertEquals(2.6, stored.getEasinessFactor(), 1e-9);
-        assertEquals(TODAY.plusDays(1), stored.getNextReviewDate());
+        assertEquals(2, stored.getRepetitions());
+        assertEquals(4, stored.getInterval());
+        assertEquals(2.65, stored.getEasinessFactor(), 1e-9);
+        assertEquals(NOW.plusDays(4), stored.getNextReviewDate());
         assertTrue(session.isFinished());
     }
 
     @Test
-    void reviewedCardsAreNotDueAgainToday() {
-        Flashcard perfect = card("kot", TODAY);
-        Flashcard forgotten = card("pies", TODAY);
+    void againSchedulesFiveMinutesAndRequeuesCardInCurrentSession() {
+        Flashcard easyCard = card("kot", NOW.minusMinutes(5));
+        Flashcard forgottenCard = card("pies", NOW);
         session.start();
 
-        session.grade(AnswerQuality.PERFECT);
-        session.grade(AnswerQuality.BLACKOUT);
+        session.grade(AnswerQuality.EASY);
+        session.grade(AnswerQuality.AGAIN);
 
-        // W SM-2 nowa fiszka dostaje odstęp 1 dzień niezależnie od oceny, ale różni się stanem
-        Flashcard first = dao.read(perfect.getId()).orElseThrow();
-        Flashcard second = dao.read(forgotten.getId()).orElseThrow();
-        assertEquals(TODAY.plusDays(1), first.getNextReviewDate());
-        assertEquals(TODAY.plusDays(1), second.getNextReviewDate());
-        assertEquals(1, first.getRepetitions());
-        assertEquals(0, second.getRepetitions());
-        assertTrue(first.getEasinessFactor() > second.getEasinessFactor());
-        assertEquals(0, session.start());
+        // Sesja NIE kończy się, ponieważ zapomniana fiszka wraca na koniec kolejki z czasem +5 min
+        assertFalse(session.isFinished());
+        assertEquals(forgottenCard.getId(), session.current().getId());
+
+        Flashcard storedForgotten = dao.read(forgottenCard.getId()).orElseThrow();
+        assertEquals(NOW.plusMinutes(5), storedForgotten.getNextReviewDate());
+        assertEquals(0, storedForgotten.getRepetitions());
+
+        // Pierwsze „Dobrze” nadaje 10 min, drugie „Dobrze” zatwierdza na 1 dzień i kończy sesję
+        session.grade(AnswerQuality.GOOD);
+        assertFalse(session.isFinished());
+        assertEquals(NOW.plusMinutes(10), dao.read(forgottenCard.getId()).orElseThrow().getNextReviewDate());
+
+        session.grade(AnswerQuality.GOOD);
+        assertTrue(session.isFinished());
+        assertEquals(NOW.plusDays(1), dao.read(forgottenCard.getId()).orElseThrow().getNextReviewDate());
+        assertEquals(4, session.reviewedCount());
+        assertEquals(75, session.percentCorrect());
     }
 
     @Test
     void statisticsCountGradesAndPercentCorrect() {
-        card("a", TODAY);
-        card("b", TODAY);
-        card("c", TODAY);
+        card("a", NOW);
+        card("b", NOW);
+        card("c", NOW);
         session.start();
 
-        session.grade(AnswerQuality.PERFECT);
+        session.grade(AnswerQuality.EASY);
         session.grade(AnswerQuality.GOOD);
         session.grade(AnswerQuality.HARD);
 
         assertEquals(3, session.reviewedCount());
-        assertEquals(1, session.countFor(AnswerQuality.PERFECT));
+        assertEquals(1, session.countFor(AnswerQuality.EASY));
         assertEquals(1, session.countFor(AnswerQuality.GOOD));
         assertEquals(1, session.countFor(AnswerQuality.HARD));
-        assertEquals(0, session.countFor(AnswerQuality.BLACKOUT));
-        assertEquals(67, session.percentCorrect());
+        assertEquals(0, session.countFor(AnswerQuality.AGAIN));
+        assertEquals(100, session.percentCorrect());
     }
 
     @Test
@@ -138,9 +161,9 @@ class QuizSessionTest {
 
     @Test
     void startResetsStatistics() {
-        card("a", TODAY);
+        card("a", NOW);
         session.start();
-        session.grade(AnswerQuality.PERFECT);
+        session.grade(AnswerQuality.EASY);
 
         session.start();
 
@@ -149,12 +172,12 @@ class QuizSessionTest {
 
     @Test
     void cardDeletedDuringSessionIsSkipped() {
-        Flashcard deleted = card("kot", TODAY);
-        card("pies", TODAY);
+        Flashcard deleted = card("kot", NOW);
+        card("pies", NOW);
         session.start();
         dao.delete(deleted.getId());
 
-        session.grade(AnswerQuality.PERFECT);
+        session.grade(AnswerQuality.EASY);
 
         assertEquals(0, session.reviewedCount());
         assertEquals(0, dao.updateCount);
@@ -164,7 +187,7 @@ class QuizSessionTest {
 
     @Test
     void editMadeDuringSessionIsKept() {
-        Flashcard card = card("kot", TODAY);
+        Flashcard card = card("kot", NOW);
         session.start();
         Flashcard edited = dao.read(card.getId()).orElseThrow();
         edited.setFrontText("kotek");
@@ -175,11 +198,13 @@ class QuizSessionTest {
         Flashcard stored = dao.read(card.getId()).orElseThrow();
         assertEquals("kotek", stored.getFrontText());
         assertEquals(1, stored.getRepetitions());
+        assertEquals(0, stored.getInterval());
+        assertEquals(NOW.plusMinutes(10), stored.getNextReviewDate());
     }
 
     @Test
     void failedSaveKeepsCurrentCard() {
-        Flashcard card = card("kot", TODAY);
+        Flashcard card = card("kot", NOW);
         session.start();
         dao.failWrites = true;
 
@@ -191,12 +216,11 @@ class QuizSessionTest {
 
     @Test
     void setModeKeepsSetOrder() {
-        Flashcard later = card("później", TODAY.minusDays(1));
-        Flashcard earlier = card("wcześniej", TODAY.minusDays(5));
+        Flashcard later = card("później", NOW.minusDays(1));
+        Flashcard earlier = card("wcześniej", NOW.minusDays(5));
         int setId = set("Zwierzęta", later, earlier);
 
         assertEquals(2, session.start(setId, true));
-        // Kolejność zestawu, a nie data powtórki
         assertEquals(later.getId(), session.current().getId());
         session.grade(AnswerQuality.GOOD);
         assertEquals(earlier.getId(), session.current().getId());
@@ -204,9 +228,9 @@ class QuizSessionTest {
 
     @Test
     void setModeDueOnlySkipsFutureCardsAndCardsOutsideTheSet() {
-        Flashcard due = card("kot", TODAY);
-        Flashcard future = card("pies", TODAY.plusDays(3));
-        card("spoza zestawu", TODAY);
+        Flashcard due = card("kot", NOW);
+        Flashcard future = card("pies", NOW.plusDays(3));
+        card("spoza zestawu", NOW);
         int setId = set("Zwierzęta", due, future);
 
         assertEquals(1, session.start(setId, true));
@@ -215,8 +239,8 @@ class QuizSessionTest {
 
     @Test
     void setModeAllCardsIncludesFutureCards() {
-        Flashcard due = card("kot", TODAY);
-        Flashcard future = card("pies", TODAY.plusDays(3));
+        Flashcard due = card("kot", NOW);
+        Flashcard future = card("pies", NOW.plusDays(3));
         int setId = set("Zwierzęta", future, due);
 
         assertEquals(2, session.start(setId, false));
@@ -225,7 +249,7 @@ class QuizSessionTest {
 
     @Test
     void setModeWithEmptyOrUnknownSetHasNoCards() {
-        card("kot", TODAY);
+        card("kot", NOW);
         int empty = set("Pusty");
 
         assertEquals(0, session.start(empty, false));
@@ -234,16 +258,17 @@ class QuizSessionTest {
     }
 
     @Test
-    void gradingInSetModeSavesSm2State() {
-        Flashcard future = card("pies", TODAY.plusDays(3));
+    void gradingInSetModeSavesAnkiState() {
+        Flashcard future = card("pies", NOW.plusDays(3));
         int setId = set("Zwierzęta", future);
         session.start(setId, false);
 
-        session.grade(AnswerQuality.PERFECT);
+        session.grade(AnswerQuality.EASY);
 
         Flashcard stored = dao.read(future.getId()).orElseThrow();
-        assertEquals(1, stored.getRepetitions());
-        assertEquals(TODAY.plusDays(1), stored.getNextReviewDate());
+        assertEquals(2, stored.getRepetitions());
+        assertEquals(4, stored.getInterval());
+        assertEquals(NOW.plusDays(4), stored.getNextReviewDate());
         assertEquals(1, session.reviewedCount());
         assertTrue(session.isFinished());
     }
