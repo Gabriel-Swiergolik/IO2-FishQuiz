@@ -6,7 +6,7 @@
 
     <groupId>pl.pcz.io2</groupId>
     <artifactId>FishQuizFrontend</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>FishQuizFrontend</name>
 
     <properties>

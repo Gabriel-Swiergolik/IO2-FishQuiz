@@ -1,0 +1,52 @@
+# Budowanie i publikacja paczek release (.deb, .tar.gz, fat-JAR, SHA256SUMS) dla systemu Linux
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-linux:
+    name: Build Linux Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Ensure packaging tools are installed
+        run: |
+          if ! command -v dpkg-deb >/dev/null 2>&1 || ! command -v fakeroot >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y dpkg-dev fakeroot binutils
+          fi
+
+      - name: Build release packages
+        run: ./packaging/linux/build-release.sh
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fishquiz-linux-release
+          path: target/release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            target/release/*.deb
+            target/release/*.tar.gz
+            target/release/*.jar
+            target/release/SHA256SUMS

@@ -24,7 +24,23 @@ Projekt zespołu IO_2 (PCz). Stos: Java 21, JavaFX 21 (FXML), SQLite przez ORMLi
   tylko z pytań, których termin powtórki nadszedł.
 - Operacje na bazie i plikach działają w tle; błędy pokazuje okno z opisem po polsku i szczegółami do rozwinięcia.
 
-## Wymagania
+## Instalacja i release (Linux)
+Pełna instrukcja wdrożenia, zależności, wariantów uruchamiania i rozwiązywania problemów znajduje się w
+[dokumentacji wdrożeniowej](docs/dokumentacja-wdrozeniowa.md) (oraz w [dokumentacji użytkowej](docs/dokumentacja-uzytkowa.md)).
+
+- **Instalator `.deb` (Ubuntu 26.04.1 LTS, z wbudowaną Javą 21):**
+  ```bash
+  sudo apt update && sudo apt install ./fishquiz_1.0.0_amd64.deb
+  fishquiz
+  ```
+- **Wersja przenośna `.tar.gz` (bez uprawnień `sudo`):** rozpakuj `FishQuiz-1.0.0-linux-x64.tar.gz` i uruchom `FishQuiz/bin/FishQuiz`.
+- **Fat-JAR (wymaga JRE 21):** `java -jar FishQuizFrontend-1.0.0.jar` (użyj JAR-a zbudowanego na Linuksie).
+- **Samodzielne zbudowanie paczek release na Linuksie:**
+  ```bash
+  ./packaging/linux/build-release.sh   # wynik w target/release/ (.deb, .tar.gz, .jar, SHA256SUMS)
+  ```
+
+## Wymagania (budowanie ze źródeł)
 - **JDK 21** (lub nowszy). Maven nie jest potrzebny, używamy wrappera `mvnw`.
 - `JAVA_HOME` musi wskazywać na JDK 21. Starsze JDK (np. 17) zatrzymują build komunikatem
   `FishQuiz wymaga JDK 21 lub nowszego`.
@@ -123,8 +139,11 @@ Zrzuty ekranu do dokumentacji nie mogą trafić do `docs/images/` (wzorzec `imag
 Nowe klasy i publiczne metody opisujemy komentarzem `/** */` po polsku z tagami Javadoc
 (`@param`, `@return`, `@throws`); komentarze wewnątrz metod zostają jako `//`.
 
-## CI
+## CI i wydania
 GitHub Actions (`.github/workflows/build.yml`) uruchamia `./mvnw -B verify` (JDK 21, Temurin, Ubuntu) przy każdym pushu
 i pull requeście do `develop` i `main`, a zbudowany jar (z natywnymi bibliotekami JavaFX dla Linuksa) zapisuje jako artefakt
 `fishquiz-linux-jar`. Jar zbudowany na Windows nie uruchomi się na Linuksie, więc do testów na Linuksie bierz artefakt z CI.
+
+Workflow wydań (`.github/workflows/release.yml`) przy wypchnięciu taga `v*` (lub ręcznym uruchomieniu) wywołuje
+`./packaging/linux/build-release.sh` i publikuje paczki `.deb`, `.tar.gz`, fat-JAR oraz `SHA256SUMS`.
 
