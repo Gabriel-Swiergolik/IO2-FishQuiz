@@ -51,7 +51,7 @@ public class FlashcardService {
     }
 
     /**
-     * Zapis z formularza. dto.getId() == 0 → nowa fiszka, inaczej edycja istniejącej (stan SM-2 zostaje).
+     * Zapis z formularza. dto.getId() == 0 → nowa fiszka, inaczej edycja istniejącej (stan powtórek zostaje).
      * Poprzedni plik obrazu jest kasowany dopiero po udanym zapisie w bazie.
      * @param dto dane z formularza (awers, rewers, id)
      * @param newImage nowo wybrany plik obrazu albo {@code null}
@@ -80,7 +80,7 @@ public class FlashcardService {
                 return card;
             }
 
-            // Świeży odczyt: quiz mógł w międzyczasie zmienić stan SM-2 tej fiszki
+            // Świeży odczyt: quiz mógł w międzyczasie zmienić stan powtórek tej fiszki
             Flashcard card = flashcardDAO.read(values.getId())
                     .orElseThrow(() -> new DataAccessException("Fiszka została w międzyczasie usunięta"));
             String oldPath = card.getImagePath();
@@ -157,6 +157,8 @@ public class FlashcardService {
     /**
      * Kasuje plik obrazu, chyba że używa go inna fiszka (np. po eksporcie i imporcie CSV
      * dwie fiszki wskazują ten sam plik). Liczba fiszek jest mała, więc wystarczy findAll.
+     * @param path ścieżka pliku obrazu
+     * @param excludingId id fiszki, której użycie pliku pomijamy
      */
     private void deleteImageIfUnused(String path, int excludingId) {
         boolean usedElsewhere = flashcardDAO.findAll().stream()
@@ -166,7 +168,10 @@ public class FlashcardService {
         }
     }
 
-    /** Zmiana w bazie już się udała, więc problem z plikiem tylko logujemy. */
+    /**
+     * Zmiana w bazie już się udała, więc problem z plikiem tylko logujemy.
+     * @param path ścieżka pliku obrazu do usunięcia
+     */
     private void deleteImageQuietly(String path) {
         try {
             imageManager.deleteImage(path);

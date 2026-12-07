@@ -1,220 +1,203 @@
 package pl.pcz.io2.fishquizfrontend.service;
 
-import pl.pcz.io2.fishquizfrontend.dao.FlashcardDAO;
 import pl.pcz.io2.fishquizfrontend.dao.QuizDAO;
 import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
-import pl.pcz.io2.fishquizfrontend.model.Flashcard;
+import pl.pcz.io2.fishquizfrontend.model.QuizQuestion;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 
 /**
- * Stan jednej sesji powtórki: kolejka fiszek do powtórki, bieżąca pozycja i statystyki ocen.
+ * Stan jednego rozwiązywania quizu: kolejka pytań, opcje bieżącego pytania w losowej kolejności i wynik.
  *
- * <p>Fiszki pozostające w wewnątrzsesyjnej fazie nauki ({@code interval == 0}, tj. po ocenie
- * {@link AnswerQuality#AGAIN} na 5 minut, kolejnych krokach {@link AnswerQuality#HARD}
- * w fazie nauki na 10/15/20 minut oraz pierwszym {@link AnswerQuality#GOOD} na 10 minut)
- * otrzymują termin powtórki w minutach i wracają na koniec kolejki bieżącej sesji,
- * aż przejdą do interwałów wielodniowych.
+ * <p>Każda odpowiedź wchodzi do algorytmu powtórek: poprawna jako {@link AnswerQuality#GOOD},
+ * błędna jako {@link AnswerQuality#AGAIN}. Błędnie odpowiedziane pytanie wraca na koniec kolejki
+ * bieżącej sesji, a poprawnie odpowiedziane dostaje termin kolejnej powtórki i do sesji nie wraca.
+ *
+ * <p>Przebieg: {@link #start}, potem dla każdego pytania {@link #answer} i {@link #next}.
  */
 public class QuizSession {
-    private final FlashcardDAO flashcardDAO;
+    /**
+     * Wynik odpowiedzi na pytanie.
+     * @param correct czy wybrana opcja była poprawna
+     * @param correctAnswer poprawna odpowiedź (do pokazania po błędzie)
+     * @param nextReview krótki opis czasu kolejnej powtórki pytania, np. {@code "10 min"} albo {@code "1 dzień"}
+     */
+    public record Result(boolean correct, String correctAnswer, String nextReview) {}
+
     private final QuizDAO quizDAO;
     private final SpacedRepetitionService spacedRepetitionService;
     private final ActionLogger actionLogger;
     private final Clock clock;
+    private final Random random;
 
-    private final List<Flashcard> queue = new ArrayList<>();
-    private final Map<AnswerQuality, Integer> counts = new EnumMap<>(AnswerQuality.class);
+    private final List<QuizQuestion> queue = new ArrayList<>();
+    private List<String> options = List.of();
     private int index;
+    private boolean answered;
+    private int correctCount;
+    private int wrongCount;
 
     /**
-     * Tworzy sesję powtórki z zegarem systemowym.
-     *
-     * @param flashcardDAO dostęp do fiszek
-     * @param quizDAO dostęp do zestawów
+     * Tworzy sesję z zegarem systemowym i losowością systemową.
+     * @param quizDAO dostęp do pytań
      * @param spacedRepetitionService algorytm powtórek interwałowych
      * @param actionLogger log akcji użytkownika
      */
-    public QuizSession(FlashcardDAO flashcardDAO, QuizDAO quizDAO, SpacedRepetitionService spacedRepetitionService,
-                       ActionLogger actionLogger) {
-        this(flashcardDAO, quizDAO, spacedRepetitionService, actionLogger, Clock.systemDefaultZone());
+    public QuizSession(QuizDAO quizDAO, SpacedRepetitionService spacedRepetitionService, ActionLogger actionLogger) {
+        this(quizDAO, spacedRepetitionService, actionLogger, Clock.systemDefaultZone(), new Random());
     }
 
     /**
-     * Tworzy sesję powtórki z wstrzykniętym zegarem (do testów jednostkowych).
-     *
-     * @param flashcardDAO dostęp do fiszek
-     * @param quizDAO dostęp do zestawów
+     * Tworzy sesję z wstrzykniętym zegarem i losowością (do testów jednostkowych).
+     * @param quizDAO dostęp do pytań
      * @param spacedRepetitionService algorytm powtórek interwałowych
      * @param actionLogger log akcji użytkownika
      * @param clock zegar wyznaczający bieżącą chwilę
+     * @param random źródło losowej kolejności opcji
      */
-    public QuizSession(FlashcardDAO flashcardDAO, QuizDAO quizDAO, SpacedRepetitionService spacedRepetitionService,
-                       ActionLogger actionLogger, Clock clock) {
-        this.flashcardDAO = flashcardDAO;
+    public QuizSession(QuizDAO quizDAO, SpacedRepetitionService spacedRepetitionService, ActionLogger actionLogger,
+                       Clock clock, Random random) {
         this.quizDAO = quizDAO;
         this.spacedRepetitionService = spacedRepetitionService;
         this.actionLogger = actionLogger;
         this.clock = clock;
+        this.random = random;
     }
 
     /**
-     * Rozpoczyna nową sesję ze wszystkimi fiszkami kwalifikującymi się do powtórki.
-     *
-     * @return liczba fiszek w kolejce startowej
-     * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy odczyt z bazy się nie uda
-     */
-    public int start() {
-        return begin(flashcardDAO.getDueFlashcards(LocalDateTime.now(clock)));
-    }
-
-    /**
-     * Rozpoczyna nową sesję dla wybranego zestawu fiszek w jego kolejności.
-     *
-     * @param quizId identyfikator zestawu
-     * @param dueOnly {@code true}: tylko fiszki, których termin powtórki już nadszedł;
-     *                {@code false}: wszystkie fiszki w zestawie
-     * @return liczba fiszek w kolejce startowej
+     * Rozpoczyna nową sesję dla quizu.
+     * @param quizId identyfikator quizu
+     * @param dueOnly {@code true}: tylko pytania, których termin powtórki już nadszedł; {@code false}: wszystkie
+     * @return liczba pytań w kolejce startowej
      * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy odczyt z bazy się nie uda
      */
     public int start(int quizId, boolean dueOnly) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        List<Flashcard> cards = quizDAO.getFlashcardsForQuiz(quizId);
-        if (dueOnly) {
-            cards = cards.stream()
-                    .filter(card -> card.getNextReviewDate() != null && !card.getNextReviewDate().isAfter(now))
-                    .toList();
-        }
-        return begin(cards);
-    }
-
-    private int begin(List<Flashcard> cards) {
+        List<QuizQuestion> questions = dueOnly
+                ? quizDAO.getDueQuestions(quizId, LocalDateTime.now(clock))
+                : quizDAO.getQuestions(quizId);
         queue.clear();
-        queue.addAll(cards);
-        counts.clear();
+        queue.addAll(questions);
         index = 0;
+        correctCount = 0;
+        wrongCount = 0;
+        answered = false;
+        shuffleOptions();
         return queue.size();
     }
 
-    /**
-     * Sprawdza, czy wszystkie fiszki w sesji zostały zatwierdzone na kolejne dni.
-     *
-     * @return {@code true}, gdy kolejka jest wyczerpana
-     */
+    /** @return {@code true}, gdy kolejka jest wyczerpana */
     public boolean isFinished() {
         return index >= queue.size();
     }
 
     /**
-     * Zwraca aktualnie wyświetlaną fiszkę.
-     *
-     * @return bieżąca fiszka z kolejki
+     * @return bieżące pytanie
      * @throws IllegalStateException gdy sesja jest zakończona
      */
-    public Flashcard current() {
+    public QuizQuestion current() {
         if (isFinished()) {
-            throw new IllegalStateException("Sesja powtórki jest zakończona");
+            throw new IllegalStateException("Quiz jest zakończony");
         }
         return queue.get(index);
     }
 
-    /**
-     * Zwraca podgląd czasu kolejnej powtórki bieżącej fiszki dla wskazanej oceny.
-     *
-     * @param quality ocena odpowiedzi
-     * @return krótki opis odstępu (np. {@code "5 min"}, {@code "10 min"}, {@code "15 min"}, {@code "4 dni"})
-     * @throws IllegalStateException gdy sesja jest zakończona
-     */
-    public String previewInterval(AnswerQuality quality) {
-        return spacedRepetitionService.previewInterval(current(), quality);
+    /** @return opcje bieżącego pytania (poprawna i błędne) w losowej, stałej dla tego pytania kolejności */
+    public List<String> options() {
+        return options;
     }
 
-    /**
-     * Zwraca pozycję bieżącej fiszki w kolejce (liczoną od 1).
-     *
-     * @return numer bieżącej fiszki w kolejce
-     */
+    /** @return numer bieżącego pytania w kolejce, liczony od 1 */
     public int position() {
         return index + 1;
     }
 
-    /**
-     * Zwraca aktualną długość kolejki (uwzględniającą fiszki pozostające w fazie nauki).
-     *
-     * @return liczba elementów w kolejce sesji
-     */
+    /** @return długość kolejki (rośnie, gdy błędnie odpowiedziane pytania wracają na koniec) */
     public int size() {
         return queue.size();
     }
 
+    /** @return liczba poprawnych odpowiedzi w sesji */
+    public int correctCount() {
+        return correctCount;
+    }
+
+    /** @return liczba błędnych odpowiedzi w sesji */
+    public int wrongCount() {
+        return wrongCount;
+    }
+
+    /** @return odsetek poprawnych odpowiedzi (0–100); 0, gdy jeszcze nie odpowiedziano */
+    public int percentCorrect() {
+        int answeredCount = correctCount + wrongCount;
+        return answeredCount == 0 ? 0 : (int) Math.round(100.0 * correctCount / answeredCount);
+    }
+
     /**
-     * Ocenia bieżącą fiszkę, przelicza kolejny termin powtórki i zapisuje zmiany w bazie.
-     *
-     * <p>Jeśli po ocenie fiszka pozostaje w wewnątrzsesyjnej fazie nauki ({@code interval == 0}),
-     * zostaje ponownie dodana na koniec kolejki bieżącej sesji.
-     *
-     * @param quality ocena odpowiedzi wybrana przez użytkownika
-     * @throws IllegalStateException gdy sesja jest zakończona
+     * Odpowiada na bieżące pytanie, przelicza termin kolejnej powtórki i zapisuje go w bazie.
+     * @param optionIndex indeks wybranej opcji w {@link #options()}
+     * @return wynik odpowiedzi
+     * @throws IllegalStateException gdy sesja jest zakończona albo na to pytanie już odpowiedziano
+     * @throws IndexOutOfBoundsException gdy indeks nie wskazuje opcji
      * @throws pl.pcz.io2.fishquizfrontend.dao.DataAccessException gdy zapis do bazy się nie uda
      */
-    public void grade(AnswerQuality quality) {
-        Flashcard shown = current();
-        Optional<Flashcard> stored = flashcardDAO.read(shown.getId());
-        if (stored.isPresent()) {
-            Flashcard card = stored.get();
-            spacedRepetitionService.calculateNextReview(card, quality);
-            flashcardDAO.update(card);
-            actionLogger.logAction("REVIEW", "#" + card.getId() + " " + card.getFrontText()
-                    + ": ocena " + quality.getLabel() + ", następna powtórka " + card.getNextReviewDate());
-            counts.merge(quality, 1, Integer::sum);
+    public Result answer(int optionIndex) {
+        QuizQuestion shown = current();
+        if (answered) {
+            throw new IllegalStateException("Na to pytanie już odpowiedziano");
+        }
+        boolean correct = options.get(optionIndex).equals(shown.getCorrectAnswer());
+        AnswerQuality quality = correct ? AnswerQuality.GOOD : AnswerQuality.AGAIN;
+        String nextReview = spacedRepetitionService.previewInterval(shown, quality);
 
-            // Fiszki w fazie nauki (interwał w minutach, interval == 0) wracają na koniec kolejki sesji
-            if (card.getInterval() == 0) {
-                queue.add(card);
+        // Świeży odczyt: edycja pytania mogła w międzyczasie zmienić jego treść
+        Optional<QuizQuestion> stored = quizDAO.readQuestion(shown.getId());
+        if (stored.isPresent()) {
+            QuizQuestion question = stored.get();
+            spacedRepetitionService.calculateNextReview(question, quality);
+            quizDAO.updateQuestion(question);
+            actionLogger.logAction("ANSWER", "pytanie #" + question.getId() + ": "
+                    + (correct ? "poprawnie" : "błędnie") + ", następna powtórka " + question.getNextReviewDate());
+            if (!correct) {
+                queue.add(question);
             }
         }
-        index++;
-    }
-
-    /**
-     * Zwraca łączną liczbę udzielonych ocen w bieżącej sesji.
-     *
-     * @return liczba wszystkich ocen w sesji
-     */
-    public int reviewedCount() {
-        return counts.values().stream().mapToInt(Integer::intValue).sum();
-    }
-
-    /**
-     * Zwraca liczbę odpowiedzi z wybraną oceną w bieżącej sesji.
-     *
-     * @param quality ocena odpowiedzi
-     * @return liczba wystąpień danej oceny
-     */
-    public int countFor(AnswerQuality quality) {
-        return counts.getOrDefault(quality, 0);
-    }
-
-    /**
-     * Zwraca zaokrąglony odsetek odpowiedzi zaliczających ({@link AnswerQuality#isPassing()}).
-     *
-     * @return procent poprawnych odpowiedzi (0–100); {@code 0}, gdy brak ocen
-     */
-    public int percentCorrect() {
-        int reviewed = reviewedCount();
-        if (reviewed == 0) {
-            return 0;
+        if (correct) {
+            correctCount++;
+        } else {
+            wrongCount++;
         }
-        int correct = counts.entrySet().stream()
-                .filter(entry -> entry.getKey().isPassing())
-                .mapToInt(Map.Entry::getValue)
-                .sum();
-        return (int) Math.round(100.0 * correct / reviewed);
+        answered = true;
+        return new Result(correct, shown.getCorrectAnswer(), nextReview);
+    }
+
+    /**
+     * Przechodzi do następnego pytania.
+     * @throws IllegalStateException gdy bieżące pytanie czeka jeszcze na odpowiedź
+     */
+    public void next() {
+        if (!isFinished() && !answered) {
+            throw new IllegalStateException("Najpierw odpowiedz na pytanie");
+        }
+        index++;
+        answered = false;
+        shuffleOptions();
+    }
+
+    private void shuffleOptions() {
+        if (isFinished()) {
+            options = List.of();
+            return;
+        }
+        QuizQuestion question = queue.get(index);
+        List<String> shuffled = new ArrayList<>(question.getWrongAnswers());
+        shuffled.add(question.getCorrectAnswer());
+        Collections.shuffle(shuffled, random);
+        options = List.copyOf(shuffled);
     }
 }

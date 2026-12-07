@@ -1,19 +1,15 @@
 package pl.pcz.io2.fishquizfrontend.dao.impl;
 
-import com.j256.ormlite.dao.Dao;
-import com.j256.ormlite.dao.DaoManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import pl.pcz.io2.fishquizdb.DatabaseManager;
 import pl.pcz.io2.fishquizdb.DbTestSupport;
 import pl.pcz.io2.fishquizfrontend.dao.DataAccessException;
-import pl.pcz.io2.fishquizfrontend.model.Flashcard;
 import pl.pcz.io2.fishquizfrontend.model.Quiz;
-import pl.pcz.io2.fishquizfrontend.model.QuizFlashcard;
+import pl.pcz.io2.fishquizfrontend.model.QuizQuestion;
 
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,13 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QuizDAOImplTest extends DbTestSupport {
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 3, 10, 12, 0);
+
     private QuizDAOImpl dao;
-    private FlashcardDAOImpl flashcardDao;
 
     @BeforeEach
-    void createDaos() {
+    void createDao() {
         dao = new QuizDAOImpl();
-        flashcardDao = new FlashcardDAOImpl();
     }
 
     private Quiz quiz(String title) {
@@ -37,166 +33,182 @@ class QuizDAOImplTest extends DbTestSupport {
         return quiz;
     }
 
-    private Flashcard card(String front) {
-        Flashcard card = new Flashcard(0, front, front + "-tył", null);
-        flashcardDao.create(card);
-        return card;
+    private QuizQuestion question(Quiz quiz, String text) {
+        QuizQuestion question = new QuizQuestion(0, quiz.getId(), text, null, "tak", List.of("nie", "może"));
+        dao.createQuestion(question);
+        return question;
     }
 
-    private List<Integer> cardIds(int quizId) {
-        return dao.getFlashcardsForQuiz(quizId).stream().map(Flashcard::getId).toList();
-    }
-
-    private List<QuizFlashcard> allLinks() throws SQLException {
-        Dao<QuizFlashcard, Integer> links = DaoManager.createDao(DatabaseManager.getConnectionSource(), QuizFlashcard.class);
-        return links.queryForAll();
+    private List<Integer> ids(List<QuizQuestion> questions) {
+        return questions.stream().map(QuizQuestion::getId).toList();
     }
 
     @Test
-    void createSetsGeneratedId() {
-        Quiz first = quiz("Zwierzęta");
-        Quiz second = quiz("Kolory");
+    void createSetsGeneratedIdAndReadReturnsQuiz() {
+        Quiz first = quiz("Biologia");
+        Quiz second = quiz("Chemia");
 
         assertTrue(first.getId() > 0);
         assertNotEquals(first.getId(), second.getId());
+        assertEquals("Chemia", dao.read(second.getId()).orElseThrow().getTitle());
     }
 
     @Test
-    void readReturnsSavedQuiz() {
-        Quiz saved = quiz("Zwierzęta");
-
-        Optional<Quiz> read = dao.read(saved.getId());
-
-        assertTrue(read.isPresent());
-        assertEquals("Zwierzęta", read.get().getTitle());
+    void readMissingReturnsEmpty() {
+        assertTrue(dao.read(999).isEmpty());
     }
 
     @Test
-    void readMissingIdReturnsEmpty() {
-        assertTrue(dao.read(12345).isEmpty());
-    }
+    void updateChangesTitle() {
+        Quiz quiz = quiz("Biologia");
+        quiz.setTitle("Biologia 2");
 
-    @Test
-    void updatePersistsChanges() {
-        Quiz saved = quiz("Zwierzęta");
-        saved.setTitle("Zwierzęta domowe");
+        dao.update(quiz);
 
-        dao.update(saved);
-
-        assertEquals("Zwierzęta domowe", dao.read(saved.getId()).orElseThrow().getTitle());
+        assertEquals("Biologia 2", dao.read(quiz.getId()).orElseThrow().getTitle());
     }
 
     @Test
     void findAllReturnsEveryQuiz() {
-        assertTrue(dao.findAll().isEmpty());
-        quiz("Zwierzęta");
-        quiz("Kolory");
+        quiz("A");
+        quiz("B");
 
         assertEquals(2, dao.findAll().size());
     }
 
     @Test
-    void quizWithoutCardsHasEmptyList() {
-        Quiz quiz = quiz("Pusty");
+    void questionKeepsAllAnswersAfterRoundTrip() {
+        Quiz quiz = quiz("Biologia");
+        QuizQuestion saved = new QuizQuestion(0, quiz.getId(), "<b>Stolica?</b>", "obraz.png", "Warszawa",
+                List.of("Kraków", "Gdańsk", "Łódź"));
+        dao.createQuestion(saved);
 
-        assertTrue(dao.getFlashcardsForQuiz(quiz.getId()).isEmpty());
+        QuizQuestion read = dao.readQuestion(saved.getId()).orElseThrow();
+
+        assertTrue(saved.getId() > 0);
+        assertEquals("<b>Stolica?</b>", read.getQuestionText());
+        assertEquals("obraz.png", read.getImagePath());
+        assertEquals("Warszawa", read.getCorrectAnswer());
+        assertEquals(List.of("Kraków", "Gdańsk", "Łódź"), read.getWrongAnswers());
+        assertEquals(2.5, read.getEasinessFactor());
     }
 
     @Test
-    void flashcardsComeBackInInsertionOrder() {
-        Quiz quiz = quiz("Zwierzęta");
-        Flashcard kot = card("kot");
-        Flashcard pies = card("pies");
-        Flashcard mysz = card("mysz");
+    void getQuestionsReturnsOnlyThisQuizInInsertionOrder() {
+        Quiz first = quiz("A");
+        Quiz second = quiz("B");
+        QuizQuestion q1 = question(first, "pierwsze");
+        question(second, "obce");
+        QuizQuestion q2 = question(first, "drugie");
 
-        // Kolejność dodawania inna niż kolejność id
-        assertTrue(dao.addFlashcardToQuiz(quiz.getId(), mysz.getId()));
-        assertTrue(dao.addFlashcardToQuiz(quiz.getId(), kot.getId()));
-        assertTrue(dao.addFlashcardToQuiz(quiz.getId(), pies.getId()));
-
-        assertEquals(List.of(mysz.getId(), kot.getId(), pies.getId()), cardIds(quiz.getId()));
+        assertEquals(List.of(q1.getId(), q2.getId()), ids(dao.getQuestions(first.getId())));
+        assertTrue(dao.getQuestions(999).isEmpty());
     }
 
     @Test
-    void removedCardDisappearsAndReAddGoesToTheEnd() {
-        Quiz quiz = quiz("Zwierzęta");
-        Flashcard kot = card("kot");
-        Flashcard pies = card("pies");
-        Flashcard mysz = card("mysz");
-        dao.addFlashcardToQuiz(quiz.getId(), kot.getId());
-        dao.addFlashcardToQuiz(quiz.getId(), pies.getId());
-        dao.addFlashcardToQuiz(quiz.getId(), mysz.getId());
+    void getDueQuestionsFiltersByDateAndSortsMostOverdueFirst() {
+        Quiz quiz = quiz("A");
+        QuizQuestion later = question(quiz, "jutro");
+        QuizQuestion overdue = question(quiz, "dawno");
+        QuizQuestion exact = question(quiz, "teraz");
+        later.setNextReviewDate(NOW.plusDays(1));
+        overdue.setNextReviewDate(NOW.minusDays(3));
+        exact.setNextReviewDate(NOW);
+        dao.updateQuestion(later);
+        dao.updateQuestion(overdue);
+        dao.updateQuestion(exact);
 
-        dao.removeFlashcardFromQuiz(quiz.getId(), kot.getId());
-        assertEquals(List.of(pies.getId(), mysz.getId()), cardIds(quiz.getId()));
-
-        dao.addFlashcardToQuiz(quiz.getId(), kot.getId());
-        assertEquals(List.of(pies.getId(), mysz.getId(), kot.getId()), cardIds(quiz.getId()));
-        // Sama fiszka nie jest usuwana
-        assertTrue(flashcardDao.read(kot.getId()).isPresent());
+        assertEquals(List.of(overdue.getId(), exact.getId()), ids(dao.getDueQuestions(quiz.getId(), NOW)));
     }
 
     @Test
-    void addingSameCardTwiceIsIgnored() throws SQLException {
-        Quiz quiz = quiz("Zwierzęta");
-        Flashcard kot = card("kot");
+    void getDueQuestionsIgnoresOtherQuizzes() {
+        Quiz first = quiz("A");
+        Quiz second = quiz("B");
+        QuizQuestion mine = question(first, "moje");
+        QuizQuestion other = question(second, "obce");
+        mine.setNextReviewDate(NOW.minusDays(1));
+        other.setNextReviewDate(NOW.minusDays(1));
+        dao.updateQuestion(mine);
+        dao.updateQuestion(other);
 
-        assertTrue(dao.addFlashcardToQuiz(quiz.getId(), kot.getId()));
-        assertFalse(dao.addFlashcardToQuiz(quiz.getId(), kot.getId()));
-
-        assertEquals(List.of(kot.getId()), cardIds(quiz.getId()));
-        assertEquals(1, allLinks().size());
+        assertEquals(List.of(mine.getId()), ids(dao.getDueQuestions(first.getId(), NOW)));
     }
 
     @Test
-    void sameCardCanBeInSeveralQuizzes() {
-        Quiz zwierzeta = quiz("Zwierzęta");
-        Quiz powtorka = quiz("Powtórka");
-        Flashcard kot = card("kot");
+    void updateQuestionPersistsTextAndReviewState() {
+        Quiz quiz = quiz("A");
+        QuizQuestion question = question(quiz, "stare");
+        question.setQuestionText("nowe");
+        question.setWrongAnswers(List.of("jedna"));
+        question.setRepetitions(3);
+        question.setInterval(6);
+        question.setNextReviewDate(NOW.plusDays(6));
 
-        assertTrue(dao.addFlashcardToQuiz(zwierzeta.getId(), kot.getId()));
-        assertTrue(dao.addFlashcardToQuiz(powtorka.getId(), kot.getId()));
+        dao.updateQuestion(question);
 
-        assertEquals(List.of(kot.getId()), cardIds(zwierzeta.getId()));
-        assertEquals(List.of(kot.getId()), cardIds(powtorka.getId()));
+        QuizQuestion read = dao.readQuestion(question.getId()).orElseThrow();
+        assertEquals("nowe", read.getQuestionText());
+        assertEquals(List.of("jedna"), read.getWrongAnswers());
+        assertEquals(3, read.getRepetitions());
+        assertEquals(6, read.getInterval());
+        assertEquals(NOW.plusDays(6), read.getNextReviewDate());
     }
 
     @Test
-    void deleteRemovesQuizAndItsLinksButKeepsCards() throws SQLException {
-        Quiz deleted = quiz("Zwierzęta");
-        Quiz kept = quiz("Kolory");
-        Flashcard kot = card("kot");
-        Flashcard czerwony = card("czerwony");
-        dao.addFlashcardToQuiz(deleted.getId(), kot.getId());
-        dao.addFlashcardToQuiz(deleted.getId(), czerwony.getId());
-        dao.addFlashcardToQuiz(kept.getId(), czerwony.getId());
+    void deleteQuestionRemovesOnlyThatQuestion() {
+        Quiz quiz = quiz("A");
+        QuizQuestion keep = question(quiz, "zostaje");
+        QuizQuestion drop = question(quiz, "znika");
 
-        dao.delete(deleted.getId());
+        dao.deleteQuestion(drop.getId());
 
-        assertTrue(dao.read(deleted.getId()).isEmpty());
-        assertTrue(dao.read(kept.getId()).isPresent());
-        assertEquals(2, flashcardDao.findAll().size());
-        List<QuizFlashcard> remaining = allLinks();
-        assertEquals(1, remaining.size());
-        assertEquals(kept.getId(), remaining.get(0).getQuizId());
+        assertTrue(dao.readQuestion(drop.getId()).isEmpty());
+        assertEquals(List.of(keep.getId()), ids(dao.getQuestions(quiz.getId())));
     }
 
     @Test
-    void linkToDeletedCardIsSkipped() {
-        Quiz quiz = quiz("Zwierzęta");
-        Flashcard kot = card("kot");
-        Flashcard pies = card("pies");
-        dao.addFlashcardToQuiz(quiz.getId(), kot.getId());
-        dao.addFlashcardToQuiz(quiz.getId(), pies.getId());
+    void deleteQuizRemovesItsQuestionsButNotOthers() {
+        Quiz doomed = quiz("A");
+        Quiz survivor = quiz("B");
+        question(doomed, "1");
+        question(doomed, "2");
+        QuizQuestion kept = question(survivor, "3");
 
-        flashcardDao.delete(kot.getId());
+        dao.delete(doomed.getId());
 
-        assertEquals(List.of(pies.getId()), cardIds(quiz.getId()));
+        assertTrue(dao.read(doomed.getId()).isEmpty());
+        assertTrue(dao.getQuestions(doomed.getId()).isEmpty());
+        assertEquals(List.of(kept.getId()), ids(dao.getQuestions(survivor.getId())));
+        assertFalse(dao.read(survivor.getId()).isEmpty());
+    }
+
+    @Test
+    void createQuestionsSavesEveryQuestionWithIds() {
+        Quiz quiz = quiz("A");
+        List<QuizQuestion> questions = List.of(
+                new QuizQuestion(0, quiz.getId(), "1", null, "t", List.of("n")),
+                new QuizQuestion(0, quiz.getId(), "2", null, "t", List.of("n")));
+
+        dao.createQuestions(questions);
+
+        assertEquals(2, dao.getQuestions(quiz.getId()).size());
+        assertTrue(questions.stream().allMatch(q -> q.getId() > 0));
+    }
+
+    @Test
+    void createQuestionsIsAllOrNothing() {
+        Quiz quiz = quiz("A");
+        List<QuizQuestion> questions = List.of(
+                new QuizQuestion(0, quiz.getId(), "dobre", null, "t", List.of("n")),
+                new QuizQuestion(0, quiz.getId(), null, null, "t", List.of("n")));
+
+        assertThrows(DataAccessException.class, () -> dao.createQuestions(questions));
+        assertTrue(dao.getQuestions(quiz.getId()).isEmpty());
     }
 
     @Test
     void sqlErrorIsWrappedInDataAccessException() {
-        // title ma NOT NULL, więc baza odrzuca zapis
         Quiz invalid = new Quiz(0, null);
 
         DataAccessException e = assertThrows(DataAccessException.class, () -> dao.create(invalid));

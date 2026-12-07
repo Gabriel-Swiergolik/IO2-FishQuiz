@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Zapis {@link LocalDateTime} w kolumnie tekstowej SQLite dla ORMLite.
+ * Zapis {@code LocalDateTime} w kolumnie tekstowej SQLite dla ORMLite.
  *
  * <p>Daty i godziny są zapisywane w formacie ISO ({@code yyyy-MM-dd'T'HH:mm:ss}), który
  * zachowuje porządek chronologiczny przy porównaniach tekstowych ({@code <=}) w SQL.
@@ -33,10 +33,10 @@ public class LocalDateTimePersister extends StringType {
     }
 
     /**
-     * Zamienia obiekt {@link LocalDateTime} na tekst ISO przed zapisem do bazy.
+     * Zamienia obiekt {@code LocalDateTime} na tekst ISO przed zapisem do bazy.
      *
      * @param fieldType opis pola ORMLite (nieużywany)
-     * @param javaObject wartość pola typu {@link LocalDateTime}
+     * @param javaObject wartość pola typu {@code LocalDateTime}
      * @return data i godzina jako tekst {@code yyyy-MM-dd'T'HH:mm:ss}
      */
     @Override
@@ -52,7 +52,7 @@ public class LocalDateTimePersister extends StringType {
      * @param fieldType opis pola ORMLite (nieużywany)
      * @param sqlArg wartość tekstowa z bazy
      * @param columnPos numer kolumny (nieużywany)
-     * @return odczytany obiekt {@link LocalDateTime}
+     * @return odczytany obiekt {@code LocalDateTime}
      */
     @Override
     public Object sqlArgToJava(FieldType fieldType, Object sqlArg, int columnPos) {

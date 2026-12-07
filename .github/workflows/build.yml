@@ -19,3 +19,8 @@ jobs:
           cache: maven
       # verify = kompilacja + testy (JUnit 5, bez wyświetlacza) + jar
       - run: ./mvnw -B verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fishquiz-linux-jar
+          path: target/FishQuizFrontend-*-SNAPSHOT.jar
+          if-no-files-found: error

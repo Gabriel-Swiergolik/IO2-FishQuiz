@@ -4,15 +4,15 @@ import com.j256.ormlite.field.DatabaseField;
 import com.j256.ormlite.table.DatabaseTable;
 
 /**
- * Tabela łącząca quiz z fiszkami ({@code quiz_flashcards}). ORMLite nie ma złożonych kluczy, więc jest osobne id,
- * a para (quizId, flashcardId) jest unikalna.
+ * Tabela łącząca zestaw fiszek z fiszkami ({@code flashcard_set_items}). ORMLite nie ma złożonych kluczy, więc jest osobne id,
+ * a para (setId, flashcardId) jest unikalna.
  */
-@DatabaseTable(tableName = "quiz_flashcards")
-public class QuizFlashcard {
+@DatabaseTable(tableName = "flashcard_set_items")
+public class FlashcardSetItem {
     /** Nazwa kolumny id, używana w zapytaniach DAO. */
     public static final String ID_FIELD = "id";
     /** Nazwa kolumny z id zestawu, używana w zapytaniach DAO. */
-    public static final String QUIZ_ID_FIELD = "quizId";
+    public static final String SET_ID_FIELD = "setId";
     /** Nazwa kolumny z id fiszki, używana w zapytaniach DAO. */
     public static final String FLASHCARD_ID_FIELD = "flashcardId";
     /** Nazwa kolumny z pozycją fiszki w zestawie, używana w zapytaniach DAO. */
@@ -22,7 +22,7 @@ public class QuizFlashcard {
     private int id;
 
     @DatabaseField(canBeNull = false, uniqueCombo = true)
-    private int quizId;
+    private int setId;
 
     @DatabaseField(canBeNull = false, uniqueCombo = true)
     private int flashcardId;
@@ -31,15 +31,15 @@ public class QuizFlashcard {
     private int orderIndex;
 
     /** Puste powiązanie (wymagane przez ORMLite). */
-    public QuizFlashcard() {}
+    public FlashcardSetItem() {}
     /**
      * Powiązanie fiszki z zestawem.
-     * @param quizId id zestawu
+     * @param setId id zestawu
      * @param flashcardId id fiszki
      * @param orderIndex pozycja fiszki w zestawie
      */
-    public QuizFlashcard(int quizId, int flashcardId, int orderIndex) {
-        this.quizId = quizId;
+    public FlashcardSetItem(int setId, int flashcardId, int orderIndex) {
+        this.setId = setId;
         this.flashcardId = flashcardId;
         this.orderIndex = orderIndex;
     }
@@ -49,9 +49,9 @@ public class QuizFlashcard {
     /** @param id identyfikator powiązania */
     public void setId(int id) { this.id = id; }
     /** @return id zestawu */
-    public int getQuizId() { return quizId; }
-    /** @param quizId id zestawu */
-    public void setQuizId(int quizId) { this.quizId = quizId; }
+    public int getSetId() { return setId; }
+    /** @param setId id zestawu */
+    public void setSetId(int setId) { this.setId = setId; }
     /** @return id fiszki */
     public int getFlashcardId() { return flashcardId; }
     /** @param flashcardId id fiszki */

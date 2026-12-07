@@ -14,14 +14,14 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.TextFlow?>
 
-<!-- Zakładka "Quiz": ekran startowy → awers → awers + rewers z oceną → podsumowanie.
-     Widoczny jest zawsze jeden z trzech paneli (przełącza QuizController). -->
+<!-- Zakładka "Powtórka fiszek": ekran startowy → awers → awers + rewers z oceną → podsumowanie.
+     Widoczny jest zawsze jeden z trzech paneli (przełącza ReviewController). -->
 <StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-           fx:controller="pl.pcz.io2.fishquizfrontend.controller.QuizController">
+           fx:controller="pl.pcz.io2.fishquizfrontend.controller.ReviewController">
 
     <VBox fx:id="startPane" spacing="15" alignment="CENTER">
         <Label text="Gotowy na powtórkę interwałową?" styleClass="view-title"/>
-        <!-- Pierwsza pozycja to wszystkie fiszki do powtórki, dalej zestawy (QuizController) -->
+        <!-- Pierwsza pozycja to wszystkie fiszki do powtórki, dalej zestawy (ReviewController) -->
         <HBox spacing="8" alignment="CENTER">
             <Label text="Zestaw:"/>
             <ComboBox fx:id="setCombo" prefWidth="260"/>

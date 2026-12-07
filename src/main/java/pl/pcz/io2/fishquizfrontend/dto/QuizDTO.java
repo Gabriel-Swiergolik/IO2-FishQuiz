@@ -4,44 +4,46 @@ import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 
 /**
- * Zestaw fiszek w widoku: id i nazwa jako właściwości JavaFX oraz lista fiszek.
+ * Quiz w widoku: id, nazwa i liczba pytań jako właściwości JavaFX.
  * Konwersja w {@link pl.pcz.io2.fishquizfrontend.mapper.QuizMapper}.
  */
 public class QuizDTO {
     // 0 = quiz jeszcze niezapisany w bazie
     private final IntegerProperty id = new SimpleIntegerProperty();
     private final StringProperty title = new SimpleStringProperty();
-    private final ObservableList<FlashcardDTO> flashcards = FXCollections.observableArrayList();
+    private final IntegerProperty questionCount = new SimpleIntegerProperty();
 
-    /** Pusty zestaw (id 0, bez nazwy). */
+    /** Pusty quiz (id 0, bez nazwy). */
     public QuizDTO() {}
 
     /**
-     * Zestaw o podanej nazwie (id 0).
-     * @param title nazwa zestawu
+     * Quiz o podanej nazwie (id 0).
+     * @param title nazwa quizu
      */
     public QuizDTO(String title) {
         this.title.set(title);
     }
 
-    /** @return właściwość JavaFX: identyfikator; 0 dla zestawu jeszcze niezapisanego (do wiązania w widoku) */
+    /** @return właściwość JavaFX: identyfikator; 0 dla quizu jeszcze niezapisanego */
     public IntegerProperty idProperty() { return id; }
-    /** @return identyfikator; 0 dla zestawu jeszcze niezapisanego */
+    /** @return identyfikator; 0 dla quizu jeszcze niezapisanego */
     public int getId() { return id.get(); }
-    /** @param value identyfikator; 0 dla zestawu jeszcze niezapisanego */
+    /** @param value identyfikator; 0 dla quizu jeszcze niezapisanego */
     public void setId(int value) { id.set(value); }
 
-    /** @return właściwość JavaFX: nazwa zestawu (do wiązania w widoku) */
+    /** @return właściwość JavaFX: nazwa quizu */
     public StringProperty titleProperty() { return title; }
-    /** @return nazwa zestawu */
+    /** @return nazwa quizu */
     public String getTitle() { return title.get(); }
-    /** @param value nazwa zestawu */
+    /** @param value nazwa quizu */
     public void setTitle(String value) { title.set(value); }
 
-    /** @return modyfikowalna lista fiszek zestawu w kolejności z bazy */
-    public ObservableList<FlashcardDTO> getFlashcards() { return flashcards; }
+    /** @return właściwość JavaFX: liczba pytań w quizie */
+    public IntegerProperty questionCountProperty() { return questionCount; }
+    /** @return liczba pytań w quizie */
+    public int getQuestionCount() { return questionCount.get(); }
+    /** @param value liczba pytań w quizie */
+    public void setQuestionCount(int value) { questionCount.set(value); }
 }

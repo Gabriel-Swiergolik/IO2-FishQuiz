@@ -1,7 +1,7 @@
 package pl.pcz.io2.fishquizfrontend.service;
 
 import pl.pcz.io2.fishquizfrontend.model.AnswerQuality;
-import pl.pcz.io2.fishquizfrontend.model.Flashcard;
+import pl.pcz.io2.fishquizfrontend.model.Reviewable;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -14,18 +14,20 @@ import java.time.temporal.ChronoUnit;
  * <p>Obsługuje cztery oceny z {@link AnswerQuality}:
  * <ul>
  *   <li>{@link AnswerQuality#AGAIN} – zeruje postęp ({@code repetitions = 0}, {@code interval = 0}),
- *       obniża współczynnik łatwości o 0.20 i planuje powtórkę za {@value #AGAIN_DELAY_MINUTES} minut;</li>
+ *       obniża współczynnik łatwości o 0.20 i planuje powtórkę za 5 minut;</li>
  *   <li>{@link AnswerQuality#HARD} – obniża współczynnik łatwości o 0.15; w fazie nauki
  *       ({@code interval == 0}) skaluje powtórkę według kroków
- *       {@value #HARD_STEP_1_MINUTES} min → {@value #HARD_STEP_2_MINUTES} min →
- *       {@value #HARD_STEP_3_MINUTES} min → 1 dzień, a dla fiszki utrwalonej
- *       ({@code interval >= 1}) mnoży poprzedni odstęp przez 1.2;</li>
+ *       10 min → 15 min →
+ *       20 min → 1 dzień, a dla fiszki utrwalonej
+ *       ({@code interval >= 1}) mnoży poprzedni odstęp przez 1.2 (zaokrąglone, co najmniej o 1 dzień więcej);</li>
  *   <li>{@link AnswerQuality#GOOD} – zachowuje współczynnik łatwości; pierwsze użycie na nowej fiszce
- *       ustawia powtórkę za {@value #GOOD_INITIAL_DELAY_MINUTES} minut ({@code repetitions = 1},
+ *       ustawia powtórkę za 10 minut ({@code repetitions = 1},
  *       {@code interval = 0}), kolejne zatwierdza kartę na 1 dzień ({@code interval = 1}),
- *       następne na 6 dni, a dalsze wyznaczają {@code round(interval * EF)};</li>
- *   <li>{@link AnswerQuality#EASY} – podnosi współczynnik łatwości o 0.15; dla fiszki w fazie nauki
- *       od razu zatwierdza ją z odstępem 4 dni, a dla utrwalonych stosuje mnożnik {@code EF * 1.3}.</li>
+ *       następne na 6 dni, a dalsze wyznaczają {@code round(interval * EF)} (co najmniej o 1 dzień więcej);</li>
+ *   <li>{@link AnswerQuality#EASY} – podnosi współczynnik łatwości o 0.15 (bez górnej granicy); dla fiszki
+ *       w fazie nauki ({@code interval == 0}) od razu zatwierdza ją z odstępem 4 dni, dla {@code interval == 1}
+ *       ustawia 8 dni ({@code round(6 * 1.3)}, bez udziału EF), a dla pozostałych stosuje
+ *       {@code round(interval * EF * 1.3)} (co najmniej o 1 dzień więcej).</li>
  * </ul>
  * Serwis modyfikuje przekazaną encję w pamięci; zapis do bazy należy do wywołującego.
  */
@@ -71,11 +73,12 @@ public class SpacedRepetitionService {
      * Po ukończeniu fazy nauki (lub wyborze {@link AnswerQuality#EASY}) fiszka przechodzi
      * do powtórek wielodniowych ({@code interval >= 1}).
      *
-     * @param flashcard fiszka modyfikowana w miejscu
+     * @param flashcard fiszka albo pytanie quizu modyfikowane w miejscu
      * @param quality wybrana ocena odpowiedzi (4-stopniowa skala Anki)
-     * @return ta sama instancja fiszki z zaktualizowanymi polami algorytmu
+     * @param <T> typ elementu ze stanem powtórek
+     * @return ta sama instancja z zaktualizowanymi polami algorytmu
      */
-    public Flashcard calculateNextReview(Flashcard flashcard, AnswerQuality quality) {
+    public <T extends Reviewable> T calculateNextReview(T flashcard, AnswerQuality quality) {
         LocalDateTime now = LocalDateTime.now(clock);
         double easiness = flashcard.getEasinessFactor();
         int repetitions = flashcard.getRepetitions();
@@ -169,14 +172,13 @@ public class SpacedRepetitionService {
      * Wylicza czytelny opis czasu kolejnej powtórki dla podanej oceny bez modyfikowania fiszki
      * (do wyświetlenia na przyciskach oceny w widoku quizu).
      *
-     * @param flashcard oceniana fiszka
+     * @param flashcard oceniany element (fiszka lub pytanie quizu)
      * @param quality symulowana ocena odpowiedzi
      * @return krótki opis odstępu, np. {@code "5 min"}, {@code "10 min"}, {@code "15 min"}, {@code "1 dzień"}
      */
-    public String previewInterval(Flashcard flashcard, AnswerQuality quality) {
+    public String previewInterval(Reviewable flashcard, AnswerQuality quality) {
         LocalDateTime now = LocalDateTime.now(clock);
-        Flashcard copy = new Flashcard(flashcard.getId(), flashcard.getFrontText(),
-                flashcard.getBackText(), flashcard.getImagePath());
+        Reviewable copy = new Reviewable() {};
         copy.setRepetitions(flashcard.getRepetitions());
         copy.setInterval(flashcard.getInterval());
         copy.setEasinessFactor(flashcard.getEasinessFactor());

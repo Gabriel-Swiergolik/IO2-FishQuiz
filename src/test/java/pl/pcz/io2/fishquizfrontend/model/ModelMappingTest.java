@@ -20,15 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModelMappingTest extends DbTestSupport {
     private Dao<Flashcard, Integer> flashcardDao;
-    private Dao<QuizFlashcard, Integer> quizFlashcardDao;
+    private Dao<FlashcardSetItem, Integer> itemDao;
 
     @BeforeEach
     void createTables() throws SQLException {
         ConnectionSource source = DatabaseManager.getConnectionSource();
         TableUtils.createTableIfNotExists(source, Flashcard.class);
-        TableUtils.createTableIfNotExists(source, QuizFlashcard.class);
+        TableUtils.createTableIfNotExists(source, FlashcardSetItem.class);
         flashcardDao = DaoManager.createDao(source, Flashcard.class);
-        quizFlashcardDao = DaoManager.createDao(source, QuizFlashcard.class);
+        itemDao = DaoManager.createDao(source, FlashcardSetItem.class);
     }
 
     @Test
@@ -74,16 +74,16 @@ class ModelMappingTest extends DbTestSupport {
 
     @Test
     void quizFlashcardRoundTripAndUniquePair() throws SQLException {
-        QuizFlashcard link = new QuizFlashcard(1, 7, 3);
-        quizFlashcardDao.create(link);
+        FlashcardSetItem link = new FlashcardSetItem(1, 7, 3);
+        itemDao.create(link);
         assertTrue(link.getId() > 0);
 
-        QuizFlashcard read = quizFlashcardDao.queryForId(link.getId());
-        assertEquals(1, read.getQuizId());
+        FlashcardSetItem read = itemDao.queryForId(link.getId());
+        assertEquals(1, read.getSetId());
         assertEquals(7, read.getFlashcardId());
         assertEquals(3, read.getOrderIndex());
 
-        quizFlashcardDao.create(new QuizFlashcard(2, 7, 0));
-        assertThrows(SQLException.class, () -> quizFlashcardDao.create(new QuizFlashcard(1, 7, 5)));
+        itemDao.create(new FlashcardSetItem(2, 7, 0));
+        assertThrows(SQLException.class, () -> itemDao.create(new FlashcardSetItem(1, 7, 5)));
     }
 }

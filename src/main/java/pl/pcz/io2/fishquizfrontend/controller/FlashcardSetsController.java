@@ -16,9 +16,9 @@ import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.cell.CheckBoxListCell;
 import javafx.util.StringConverter;
 import pl.pcz.io2.fishquizfrontend.dto.FlashcardDTO;
-import pl.pcz.io2.fishquizfrontend.dto.QuizDTO;
+import pl.pcz.io2.fishquizfrontend.dto.FlashcardSetDTO;
 import pl.pcz.io2.fishquizfrontend.service.FlashcardService;
-import pl.pcz.io2.fishquizfrontend.service.QuizSetService;
+import pl.pcz.io2.fishquizfrontend.service.FlashcardSetService;
 import pl.pcz.io2.fishquizfrontend.util.FxTasks;
 
 import java.util.HashMap;
@@ -28,15 +28,15 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Okno "Zarządzaj zestawami" (quiz-sets-dialog.fxml): zestawy po lewej, a po prawej
+ * Okno "Zarządzaj zestawami" (flashcard-sets-dialog.fxml): zestawy po lewej, a po prawej
  * lista wszystkich fiszek z polami wyboru dla wybranego zestawu.
  */
-public class QuizSetsController {
-    private final QuizSetService quizSetService;
+public class FlashcardSetsController {
+    private final FlashcardSetService flashcardSetService;
     private final FlashcardService flashcardService;
     private final FxTasks fxTasks;
 
-    @FXML private ListView<QuizDTO> setList;
+    @FXML private ListView<FlashcardSetDTO> setList;
     @FXML private Button newButton;
     @FXML private Button renameButton;
     @FXML private Button deleteButton;
@@ -45,22 +45,22 @@ public class QuizSetsController {
     @FXML private Button saveButton;
     @FXML private Label statusLabel;
 
-    private final ObservableList<QuizDTO> sets = FXCollections.observableArrayList();
+    private final ObservableList<FlashcardSetDTO> sets = FXCollections.observableArrayList();
     private final ObservableList<FlashcardDTO> cards = FXCollections.observableArrayList();
     /** Stan pól wyboru: id fiszki → czy jest w wybranym zestawie. */
     private final Map<Integer, BooleanProperty> checked = new HashMap<>();
     private final BooleanProperty busy = new SimpleBooleanProperty();
 
-    private record Data(List<QuizDTO> sets, List<FlashcardDTO> cards) {}
+    private record Data(List<FlashcardSetDTO> sets, List<FlashcardDTO> cards) {}
 
     /**
      * Kontroler tworzony przez fabrykę z {@link pl.pcz.io2.fishquizfrontend.AppContext}.
-     * @param quizSetService operacje na zestawach
+     * @param flashcardSetService operacje na zestawach
      * @param flashcardService lista wszystkich fiszek
      * @param fxTasks praca w tle
      */
-    public QuizSetsController(QuizSetService quizSetService, FlashcardService flashcardService, FxTasks fxTasks) {
-        this.quizSetService = quizSetService;
+    public FlashcardSetsController(FlashcardSetService flashcardSetService, FlashcardService flashcardService, FxTasks fxTasks) {
+        this.flashcardSetService = flashcardSetService;
         this.flashcardService = flashcardService;
         this.fxTasks = fxTasks;
     }
@@ -70,7 +70,7 @@ public class QuizSetsController {
         setList.setItems(sets);
         setList.setCellFactory(view -> new ListCell<>() {
             @Override
-            protected void updateItem(QuizDTO set, boolean empty) {
+            protected void updateItem(FlashcardSetDTO set, boolean empty) {
                 super.updateItem(set, empty);
                 setText(empty || set == null ? null : set.getTitle());
             }
@@ -101,7 +101,7 @@ public class QuizSetsController {
 
         cardsTitleLabel.setText("Wybierz zestaw");
         fxTasks.run(busy, "Nie udało się wczytać zestawów i fiszek.",
-                () -> new Data(quizSetService.findAll(), flashcardService.findAll()), data -> {
+                () -> new Data(flashcardSetService.findAll(), flashcardService.findAll()), data -> {
                     checked.clear();
                     data.cards().forEach(card -> checked.put(card.getId(), new SimpleBooleanProperty()));
                     cards.setAll(data.cards());
@@ -115,7 +115,7 @@ public class QuizSetsController {
     @FXML
     private void onNew() {
         askTitle("Nowy zestaw", "").ifPresent(title ->
-                fxTasks.run(busy, "Nie udało się utworzyć zestawu.", () -> quizSetService.create(title), created -> {
+                fxTasks.run(busy, "Nie udało się utworzyć zestawu.", () -> flashcardSetService.create(title), created -> {
                     reloadSets(created.getId());
                     statusLabel.setText("Utworzono zestaw „" + created.getTitle() + "”.");
                 }));
@@ -123,14 +123,14 @@ public class QuizSetsController {
 
     @FXML
     private void onRename() {
-        QuizDTO selected = setList.getSelectionModel().getSelectedItem();
+        FlashcardSetDTO selected = setList.getSelectionModel().getSelectedItem();
         if (selected == null) {
             return;
         }
         int id = selected.getId();
         askTitle("Zmiana nazwy zestawu", selected.getTitle()).ifPresent(title ->
                 fxTasks.run(busy, "Nie udało się zmienić nazwy zestawu.", () -> {
-                    quizSetService.rename(id, title);
+                    flashcardSetService.rename(id, title);
                     return null;
                 }, ignored -> {
                     reloadSets(id);
@@ -141,7 +141,7 @@ public class QuizSetsController {
     /** Usuwa zaznaczony zestaw po potwierdzeniu; fiszki zostają. */
     @FXML
     private void onDelete() {
-        QuizDTO selected = setList.getSelectionModel().getSelectedItem();
+        FlashcardSetDTO selected = setList.getSelectionModel().getSelectedItem();
         if (selected == null) {
             return;
         }
@@ -155,7 +155,7 @@ public class QuizSetsController {
         }
         int id = selected.getId();
         fxTasks.run(busy, "Nie udało się usunąć zestawu.", () -> {
-            quizSetService.delete(id);
+            flashcardSetService.delete(id);
             return null;
         }, ignored -> {
             reloadSets(0);
@@ -166,7 +166,7 @@ public class QuizSetsController {
     /** Zapisuje zaznaczone fiszki jako skład wybranego zestawu. */
     @FXML
     private void onSaveAssignment() {
-        QuizDTO selected = setList.getSelectionModel().getSelectedItem();
+        FlashcardSetDTO selected = setList.getSelectionModel().getSelectedItem();
         if (selected == null) {
             return;
         }
@@ -177,13 +177,16 @@ public class QuizSetsController {
                 .filter(cardId -> checked.get(cardId).get())
                 .toList();
         fxTasks.run(busy, "Nie udało się zapisać fiszek zestawu.", () -> {
-            quizSetService.updateFlashcards(id, ids);
+            flashcardSetService.updateFlashcards(id, ids);
             return null;
         }, ignored -> statusLabel.setText("Zapisano zestaw „" + selected.getTitle() + "”: fiszek " + ids.size() + "."));
     }
 
-    /** Zaznacza fiszki należące do wybranego zestawu. */
-    private void loadAssignment(QuizDTO set) {
+    /**
+     * Zaznacza fiszki należące do wybranego zestawu.
+     * @param set wybrany zestaw albo {@code null}, gdy nic nie wybrano
+     */
+    private void loadAssignment(FlashcardSetDTO set) {
         checked.values().forEach(property -> property.set(false));
         if (set == null) {
             cardsTitleLabel.setText("Wybierz zestaw");
@@ -191,8 +194,8 @@ public class QuizSetsController {
         }
         int id = set.getId();
         cardsTitleLabel.setText("Fiszki w zestawie „" + set.getTitle() + "”");
-        fxTasks.run(busy, "Nie udało się wczytać fiszek zestawu.", () -> quizSetService.flashcardIds(id), ids -> {
-            QuizDTO current = setList.getSelectionModel().getSelectedItem();
+        fxTasks.run(busy, "Nie udało się wczytać fiszek zestawu.", () -> flashcardSetService.flashcardIds(id), ids -> {
+            FlashcardSetDTO current = setList.getSelectionModel().getSelectedItem();
             // Użytkownik mógł w międzyczasie wybrać inny zestaw
             if (current != null && current.getId() == id) {
                 applyChecks(ids);
@@ -204,16 +207,24 @@ public class QuizSetsController {
         checked.forEach((cardId, property) -> property.set(ids.contains(cardId)));
     }
 
-    /** Po zmianie zestawów wczytuje listę od nowa i zaznacza zestaw o podanym id (0 = żaden). */
+    /**
+     * Po zmianie zestawów wczytuje listę od nowa i zaznacza zestaw o podanym id (0 = żaden).
+     * @param selectId id zestawu do zaznaczenia
+     */
     private void reloadSets(int selectId) {
-        fxTasks.run(busy, "Nie udało się wczytać zestawów.", quizSetService::findAll, list -> {
+        fxTasks.run(busy, "Nie udało się wczytać zestawów.", flashcardSetService::findAll, list -> {
             sets.setAll(list);
             sets.stream().filter(set -> set.getId() == selectId).findFirst()
                     .ifPresent(set -> setList.getSelectionModel().select(set));
         });
     }
 
-    /** Pyta o nazwę zestawu; pusta nazwa → ostrzeżenie i brak wyniku. */
+    /**
+     * Pyta o nazwę zestawu; pusta nazwa → ostrzeżenie i brak wyniku.
+     * @param header nagłówek okna dialogowego
+     * @param initial nazwa wstępnie wpisana w polu
+     * @return wpisana nazwa albo {@code Optional.empty()} (anulowano lub pusta nazwa)
+     */
     private Optional<String> askTitle(String header, String initial) {
         TextInputDialog dialog = new TextInputDialog(initial);
         dialog.initOwner(setList.getScene().getWindow());

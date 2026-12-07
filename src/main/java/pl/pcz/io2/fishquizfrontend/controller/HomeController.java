@@ -12,12 +12,16 @@ public class HomeController {
     @FXML private TabPane tabPane;
     @FXML private Tab formTab;
     @FXML private Tab listTab;
-    @FXML private Tab quizTab;
+    @FXML private Tab reviewTab;
+    @FXML private Tab quizManagerTab;
+    @FXML private Tab quizSolveTab;
 
     // Kontrolery z fx:include (fx:id + "Controller")
     @FXML private FlashcardController formController;
     @FXML private FlashcardListController listController;
-    @FXML private QuizController quizController;
+    @FXML private ReviewController reviewController;
+    @FXML private QuizManagerController quizManagerController;
+    @FXML private QuizSolveController quizSolveController;
 
     /**
      * Łączy kontrolery zakładek: edycja z listy przechodzi do formularza, wejście na listę lub quiz odświeża dane.
@@ -34,9 +38,19 @@ public class HomeController {
                 listController.refresh();
             }
         });
-        quizTab.selectedProperty().addListener((obs, was, selected) -> {
+        reviewTab.selectedProperty().addListener((obs, was, selected) -> {
             if (selected) {
-                quizController.refreshSets();
+                reviewController.refreshSets();
+            }
+        });
+        quizManagerTab.selectedProperty().addListener((obs, was, selected) -> {
+            if (selected) {
+                quizManagerController.refresh();
+            }
+        });
+        quizSolveTab.selectedProperty().addListener((obs, was, selected) -> {
+            if (selected) {
+                quizSolveController.refreshQuizzes();
             }
         });
     }
