@@ -3,7 +3,7 @@
 # Wynik (HTML): docs/doxygen/index.html. Pozostałe opcje mają wartości domyślne.
 
 PROJECT_NAME           = FishQuiz
-PROJECT_NUMBER         = 1.0-SNAPSHOT
+PROJECT_NUMBER         = 1.0.0
 PROJECT_BRIEF          = "System Fiszek: nauka z powtórkami interwałowymi (schemat Anki oparty na SM-2)"
 OUTPUT_DIRECTORY       = docs
 HTML_OUTPUT            = doxygen
