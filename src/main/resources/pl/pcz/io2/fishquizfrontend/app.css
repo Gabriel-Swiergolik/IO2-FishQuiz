@@ -1,0 +1,58 @@
+/* Wspólne style aplikacji (podpięte w main-view.fxml) */
+
+/* Pole formularza z błędem walidacji */
+.text-input.invalid {
+    -fx-border-color: #d32f2f;
+    -fx-border-width: 1.5;
+}
+
+.status-error {
+    -fx-text-fill: #d32f2f;
+}
+
+.status-ok {
+    -fx-text-fill: #2e7d32;
+}
+
+.view-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+/* Przyciski paska formatowania w formularzu fiszek */
+.format-bold {
+    -fx-font-weight: bold;
+    -fx-min-width: 32px;
+}
+
+.format-italic {
+    -fx-font-style: italic;
+    -fx-min-width: 32px;
+}
+
+.format-underline {
+    -fx-underline: true;
+    -fx-min-width: 32px;
+}
+
+/* FlashcardSet: awers i rewers większą czcionką */
+.flashcardSet-front {
+    -fx-font-size: 22px;
+}
+
+.flashcardSet-back {
+    -fx-font-size: 16px;
+}
+
+/* Rozwiązywanie quizu: podświetlenie poprawnej i błędnie wybranej opcji */
+.button.option-correct,
+.button.option-correct:disabled {
+    -fx-background-color: #a5d6a7;
+    -fx-opacity: 1;
+}
+
+.button.option-wrong,
+.button.option-wrong:disabled {
+    -fx-background-color: #ef9a9a;
+    -fx-opacity: 1;
+}

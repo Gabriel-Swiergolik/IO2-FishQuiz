@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- Zakładka "Quizy": lista quizów po lewej, pytania wybranego quizu i formularz pytania po prawej -->
+<HBox spacing="12" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="pl.pcz.io2.fishquizfrontend.controller.QuizManagerController">
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16"/>
+    </padding>
+
+    <VBox spacing="8" prefWidth="250" minWidth="250">
+        <Label text="Quizy" styleClass="view-title"/>
+        <ListView fx:id="quizList" VBox.vgrow="ALWAYS"/>
+        <HBox spacing="6">
+            <Button fx:id="newQuizButton" text="Nowy…" onAction="#onNewQuiz"/>
+            <Button fx:id="renameQuizButton" text="Zmień nazwę…" onAction="#onRenameQuiz"/>
+            <Button fx:id="deleteQuizButton" text="Usuń" onAction="#onDeleteQuiz"/>
+        </HBox>
+        <HBox spacing="6">
+            <Button fx:id="importButton" text="Import CSV…" onAction="#onImport"/>
+            <Button fx:id="exportButton" text="Eksport CSV…" onAction="#onExport"/>
+        </HBox>
+    </VBox>
+
+    <ScrollPane fitToWidth="true" HBox.hgrow="ALWAYS">
+        <VBox spacing="8">
+            <padding>
+                <Insets right="8"/>
+            </padding>
+            <Label fx:id="questionsTitle" text="Pytania" styleClass="view-title"/>
+            <TableView fx:id="questionTable" prefHeight="170" minHeight="120">
+                <columns>
+                    <TableColumn fx:id="questionColumn" text="Pytanie" prefWidth="320"/>
+                    <TableColumn fx:id="correctColumn" text="Poprawna odpowiedź" prefWidth="200"/>
+                </columns>
+            </TableView>
+            <HBox spacing="6">
+                <Button fx:id="editQuestionButton" text="Edytuj" onAction="#onEditQuestion"/>
+                <Button fx:id="deleteQuestionButton" text="Usuń pytanie" onAction="#onDeleteQuestion"/>
+            </HBox>
+            <Separator/>
+
+            <VBox fx:id="formBox" spacing="6">
+                <Label fx:id="formTitle" styleClass="view-title"/>
+                <HBox spacing="6" alignment="CENTER_LEFT">
+                    <Label text="Formatowanie zaznaczonego tekstu pytania:"/>
+                    <Button fx:id="boldButton" text="B" styleClass="format-bold" focusTraversable="false" onAction="#onBold"/>
+                    <Button fx:id="italicButton" text="I" styleClass="format-italic" focusTraversable="false" onAction="#onItalic"/>
+                    <Button fx:id="underlineButton" text="U" styleClass="format-underline" focusTraversable="false" onAction="#onUnderline"/>
+                </HBox>
+                <TextArea fx:id="questionArea" promptText="Treść pytania" wrapText="true" prefRowCount="3"/>
+                <TextField fx:id="correctField" promptText="Poprawna odpowiedź"/>
+                <TextField fx:id="wrong1Field" promptText="Błędna odpowiedź 1 (wymagana)"/>
+                <TextField fx:id="wrong2Field" promptText="Błędna odpowiedź 2 (opcjonalna)"/>
+                <TextField fx:id="wrong3Field" promptText="Błędna odpowiedź 3 (opcjonalna)"/>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Button fx:id="chooseImageButton" text="Wybierz obrazek" onAction="#onChooseImage"/>
+                    <Button fx:id="removeImageButton" text="Usuń obrazek" onAction="#onRemoveImage"/>
+                    <ImageView fx:id="imagePreview" fitWidth="160" fitHeight="110" preserveRatio="true" smooth="true"/>
+                    <Label fx:id="noImageLabel" text="Brak obrazka"/>
+                </HBox>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Button fx:id="saveButton" text="Zapisz pytanie" defaultButton="true" onAction="#onSave"/>
+                    <Button fx:id="cancelEditButton" text="Anuluj edycję" onAction="#onCancelEdit"/>
+                    <Label fx:id="statusLabel" wrapText="true"/>
+                </HBox>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+</HBox>

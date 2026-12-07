@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.TilePane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.TextFlow?>
+
+<!-- Zakładka "Powtórka fiszek": ekran startowy → awers → awers + rewers z oceną → podsumowanie.
+     Widoczny jest zawsze jeden z trzech paneli (przełącza ReviewController). -->
+<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="pl.pcz.io2.fishquizfrontend.controller.ReviewController">
+
+    <VBox fx:id="startPane" spacing="15" alignment="CENTER">
+        <Label text="Gotowy na powtórkę interwałową?" styleClass="view-title"/>
+        <!-- Pierwsza pozycja to wszystkie fiszki do powtórki, dalej zestawy (ReviewController) -->
+        <HBox spacing="8" alignment="CENTER">
+            <Label text="Zestaw:"/>
+            <ComboBox fx:id="setCombo" prefWidth="260"/>
+            <Button fx:id="manageSetsButton" text="Zarządzaj zestawami…" onAction="#onManageSets"/>
+        </HBox>
+        <CheckBox fx:id="dueOnlyCheck" text="Tylko fiszki do powtórki" selected="true"/>
+        <Button fx:id="startButton" text="Rozpocznij test" defaultButton="true" onAction="#onStart"/>
+        <Label fx:id="startInfoLabel"/>
+    </VBox>
+
+    <ScrollPane fx:id="cardPane" fitToWidth="true" visible="false">
+        <VBox spacing="12" alignment="TOP_CENTER">
+            <padding>
+                <Insets top="20" right="20" bottom="20" left="20"/>
+            </padding>
+            <Label fx:id="progressLabel"/>
+            <TextFlow fx:id="frontFlow" textAlignment="CENTER"/>
+            <Button fx:id="showAnswerButton" text="Pokaż odpowiedź" onAction="#onShowAnswer"/>
+            <VBox fx:id="answerBox" spacing="12" alignment="TOP_CENTER">
+                <Separator/>
+                <TextFlow fx:id="backFlow" textAlignment="CENTER"/>
+                <ImageView fx:id="answerImage" fitWidth="360" fitHeight="220" preserveRatio="true" smooth="true"/>
+                <Label text="Oceń swoją odpowiedź:"/>
+                <!-- Przyciski 4 ocen w stylu Anki tworzy kontroler na podstawie AnswerQuality -->
+                <TilePane fx:id="gradePane" prefColumns="4" hgap="8" vgap="8" alignment="CENTER"/>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+
+    <VBox fx:id="summaryPane" spacing="15" alignment="CENTER" visible="false">
+        <Label text="Koniec powtórki" styleClass="view-title"/>
+        <Label fx:id="summaryLabel"/>
+        <Button text="Wróć" onAction="#onBackToStart"/>
+    </VBox>
+</StackPane>

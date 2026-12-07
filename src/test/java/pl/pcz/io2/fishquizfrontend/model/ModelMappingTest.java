@@ -1,0 +1,89 @@
+package pl.pcz.io2.fishquizfrontend.model;
+
+import com.j256.ormlite.dao.Dao;
+import com.j256.ormlite.dao.DaoManager;
+import com.j256.ormlite.support.ConnectionSource;
+import com.j256.ormlite.table.TableUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import pl.pcz.io2.fishquizdb.DatabaseManager;
+import pl.pcz.io2.fishquizdb.DbTestSupport;
+
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ModelMappingTest extends DbTestSupport {
+    private Dao<Flashcard, Integer> flashcardDao;
+    private Dao<FlashcardSetItem, Integer> itemDao;
+
+    @BeforeEach
+    void createTables() throws SQLException {
+        ConnectionSource source = DatabaseManager.getConnectionSource();
+        TableUtils.createTableIfNotExists(source, Flashcard.class);
+        TableUtils.createTableIfNotExists(source, FlashcardSetItem.class);
+        flashcardDao = DaoManager.createDao(source, Flashcard.class);
+        itemDao = DaoManager.createDao(source, FlashcardSetItem.class);
+    }
+
+    @Test
+    void flashcardRoundTripKeepsAllFieldsIncludingDateTime() throws SQLException {
+        LocalDateTime review = LocalDateTime.of(2026, 1, 15, 14, 30, 0);
+        Flashcard card = new Flashcard(0, "kot", "cat", "images/kot.png");
+        card.setNextReviewDate(review);
+        card.setInterval(6);
+        card.setRepetitions(2);
+        card.setEasinessFactor(2.36);
+
+        flashcardDao.create(card);
+        assertTrue(card.getId() > 0, "ORMLite powinien ustawić wygenerowane id");
+
+        Flashcard read = flashcardDao.queryForId(card.getId());
+        assertNotNull(read);
+        assertEquals(card.getId(), read.getId());
+        assertEquals("kot", read.getFrontText());
+        assertEquals("cat", read.getBackText());
+        assertEquals("images/kot.png", read.getImagePath());
+        assertEquals(review, read.getNextReviewDate());
+        assertEquals(6, read.getInterval());
+        assertEquals(2, read.getRepetitions());
+        assertEquals(2.36, read.getEasinessFactor(), 1e-9);
+    }
+
+    @Test
+    void nullDateAndImageAreStoredAsNull() throws SQLException {
+        Flashcard card = new Flashcard(0, "pies", "dog", null);
+        card.setNextReviewDate(null);
+        flashcardDao.create(card);
+
+        Flashcard read = flashcardDao.queryForId(card.getId());
+        assertNull(read.getImagePath());
+        assertNull(read.getNextReviewDate());
+    }
+
+    @Test
+    void flashcardWithoutFrontTextIsRejected() {
+        Flashcard card = new Flashcard(0, null, "cat", null);
+        assertThrows(SQLException.class, () -> flashcardDao.create(card));
+    }
+
+    @Test
+    void quizFlashcardRoundTripAndUniquePair() throws SQLException {
+        FlashcardSetItem link = new FlashcardSetItem(1, 7, 3);
+        itemDao.create(link);
+        assertTrue(link.getId() > 0);
+
+        FlashcardSetItem read = itemDao.queryForId(link.getId());
+        assertEquals(1, read.getSetId());
+        assertEquals(7, read.getFlashcardId());
+        assertEquals(3, read.getOrderIndex());
+
+        itemDao.create(new FlashcardSetItem(2, 7, 0));
+        assertThrows(SQLException.class, () -> itemDao.create(new FlashcardSetItem(1, 7, 5)));
+    }
+}
