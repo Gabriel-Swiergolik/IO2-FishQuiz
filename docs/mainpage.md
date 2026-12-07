@@ -89,7 +89,7 @@ Pełny opis formatu: README repozytorium.
 - JUnit 5: testy jednostkowe serwisów (z fałszywymi DAO w pamięci), DAO i mapperów (na tymczasowym pliku SQLite).
 - E2E: TestFX na wirtualnym ekranie Monocle (`AppE2ETest`) przechodzi ścieżki użytkownika w prawdziwym oknie.
 - Budowanie: `./mvnw -B verify` (JDK 21); CI w GitHub Actions robi to samo na Ubuntu i zapisuje jar jako artefakt.
-- Paczki release na Linuksa: `./packaging/linux/build-release.sh` (oraz workflow `.github/workflows/release.yml` dla tagów `v*`)
+- Paczki release na Linuksa: `./packaging/linux/build-release.sh` (oraz workflow `.github/workflows/release.yml` dla `main` i tagów `v*`)
   tworzy instalator `.deb` i archiwum `.tar.gz` z wbudowanym środowiskiem Java (`jlink`/`jpackage`) oraz fat-JAR i `SHA256SUMS`.
 
 ## Bezpieczeństwo i prywatność

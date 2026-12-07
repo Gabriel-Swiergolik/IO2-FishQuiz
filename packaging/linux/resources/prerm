@@ -11,7 +11,10 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 
 case "$1" in
     remove|upgrade|deconfigure)
+        set +e
 DESKTOP_COMMANDS_UNINSTALL
+        rm -f /usr/share/applications/APPLICATION_PACKAGE-*.desktop 2>/dev/null || true
+        set -e
 LAUNCHER_AS_SERVICE_COMMANDS_UNINSTALL
         if [ -L /usr/bin/fishquiz ]; then
             rm -f /usr/bin/fishquiz

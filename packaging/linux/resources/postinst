@@ -10,7 +10,13 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 
 case "$1" in
     configure)
+        set +e
 DESKTOP_COMMANDS_INSTALL
+        desktop_rc=$?
+        set -e
+        if [ "$desktop_rc" -ne 0 ] && [ -d /usr/share/applications ]; then
+            cp -f /opt/APPLICATION_PACKAGE/lib/*.desktop /usr/share/applications/ 2>/dev/null || true
+        fi
 LAUNCHER_AS_SERVICE_COMMANDS_INSTALL
         mkdir -p /usr/bin
         ln -sf /opt/APPLICATION_PACKAGE/bin/FishQuiz /usr/bin/fishquiz

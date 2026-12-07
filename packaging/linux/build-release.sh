@@ -41,7 +41,7 @@ if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/jpackage" ]; then
     export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
-for tool in java jdeps jlink jpackage dpkg-deb fakeroot tar sha256sum; do
+for tool in java jdeps jlink jpackage dpkg-deb fakeroot strip tar sha256sum; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Blad: brak wymaganego narzedzia '$tool' w PATH." >&2
         exit 1

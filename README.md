@@ -25,8 +25,10 @@ Projekt zespołu IO_2 (PCz). Stos: Java 21, JavaFX 21 (FXML), SQLite przez ORMLi
 - Operacje na bazie i plikach działają w tle; błędy pokazuje okno z opisem po polsku i szczegółami do rozwinięcia.
 
 ## Instalacja i release (Linux)
-Pełna instrukcja wdrożenia, zależności, wariantów uruchamiania i rozwiązywania problemów znajduje się w
-[dokumentacji wdrożeniowej](docs/dokumentacja-wdrozeniowa.md) (oraz w [dokumentacji użytkowej](docs/dokumentacja-uzytkowa.md)).
+Pobierz gotowe paczki z zakładki [**Releases**](https://github.com/Gabriel-Swiergolik/IO2-FishQuiz/releases/latest)
+repozytorium (`.deb`, `.tar.gz`, fat-JAR, `SHA256SUMS`). Pełna instrukcja wdrożenia, zależności, wariantów uruchamiania
+i rozwiązywania problemów znajduje się w [dokumentacji wdrożeniowej](docs/dokumentacja-wdrozeniowa.md)
+(oraz w [dokumentacji użytkowej](docs/dokumentacja-uzytkowa.md)).
 
 - **Instalator `.deb` (Ubuntu 26.04.1 LTS, z wbudowaną Javą 21):**
   ```bash
@@ -144,6 +146,7 @@ GitHub Actions (`.github/workflows/build.yml`) uruchamia `./mvnw -B verify` (JDK
 i pull requeście do `develop` i `main`, a zbudowany jar (z natywnymi bibliotekami JavaFX dla Linuksa) zapisuje jako artefakt
 `fishquiz-linux-jar`. Jar zbudowany na Windows nie uruchomi się na Linuksie, więc do testów na Linuksie bierz artefakt z CI.
 
-Workflow wydań (`.github/workflows/release.yml`) przy wypchnięciu taga `v*` (lub ręcznym uruchomieniu) wywołuje
-`./packaging/linux/build-release.sh` i publikuje paczki `.deb`, `.tar.gz`, fat-JAR oraz `SHA256SUMS`.
+Workflow wydań (`.github/workflows/release.yml`) przy każdym pushu/scaleniu do `main`, wypchnięciu taga `v*`
+(lub ręcznym uruchomieniu) wywołuje `./packaging/linux/build-release.sh` i publikuje w GitHub Releases paczki
+`.deb`, `.tar.gz`, fat-JAR oraz `SHA256SUMS`.
 
