@@ -10,6 +10,7 @@ HTML_OUTPUT            = doxygen
 OUTPUT_LANGUAGE        = Polish
 
 INPUT                  = docs/mainpage.md docs/dokumentacja-uzytkowa.md docs/dokumentacja-wdrozeniowa.md src/main/java
+IMAGE_PATH             = docs docs/screenshots
 INPUT_ENCODING         = UTF-8
 FILE_PATTERNS          = *.java *.md
 RECURSIVE              = YES
