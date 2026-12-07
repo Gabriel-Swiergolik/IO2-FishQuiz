@@ -585,9 +585,10 @@ Wynik trafia do `target/release/`:
 - **`.github/workflows/build.yml`:** uruchamia `./mvnw -B verify` na `ubuntu-latest` (Temurin 21) przy każdym
   `push` i `pull_request` do gałęzi `develop` i `main`, publikując artefakt `fishquiz-linux-jar`.
 - **`.github/workflows/release.yml`:** uruchamia `./packaging/linux/build-release.sh` na `ubuntu-latest` przy
-  wypchnięciu taga `v*` (np. `git tag v1.0.0 && git push origin v1.0.0`) lub ręcznie przez `workflow_dispatch`.
-  Zapisuje artefakt `fishquiz-linux-release`, a przy tagu `v*` automatycznie tworzy **GitHub Release** z dołączonymi
-  plikami `.deb`, `.tar.gz`, `.jar` i `SHA256SUMS`.
+  każdym pushu/scaleniu do gałęzi `main`, wypchnięciu taga `v*` (np. `git tag v1.0.0 && git push origin v1.0.0`)
+  lub ręcznie przez `workflow_dispatch`. Zapisuje artefakt `fishquiz-linux-release`, a przy zdarzeniach z `main`
+  lub taga `v*` automatycznie tworzy/aktualizuje **GitHub Release** z dołączonymi plikami `.deb`, `.tar.gz`,
+  `.jar` i `SHA256SUMS`.
 
 ### 12.3 Generowanie dokumentacji technicznej (Doxygen)
 ```bash
